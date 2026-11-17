@@ -105,6 +105,18 @@ public class DestructibleBlock : MonoBehaviour
     {
         Collider2D[] objectsInRange = Physics2D.OverlapCircleAll(transform.position, blockData.explosionRadius);
 
+        if (CameraShake.Instance != null)
+        {
+            Debug.Log("<color=red>[TNT]</color> Camera shake triggered successfully!");
+            CameraShake.Instance.Shake(0.15f, 0.5f);
+        }
+        else
+        {
+            // THIS WILL TELL YOU IF THE SCRIPT IS MISSING FROM THIS SCENE!
+            Debug.LogError("<color=red>[TNT ERROR]</color> CameraShake component is MISSING from this level's GameManager!");
+        }
+
+
         foreach (Collider2D obj in objectsInRange)
         {
             if (obj.gameObject == this.gameObject) continue; 

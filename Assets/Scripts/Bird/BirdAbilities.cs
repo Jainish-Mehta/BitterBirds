@@ -10,7 +10,7 @@ public class BirdAbilities : MonoBehaviour
     private Movement movementScript;
 
     public bool hasUsedAbility = false;
-
+    private bool isHeavyFalling = false; 
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -49,6 +49,11 @@ public class BirdAbilities : MonoBehaviour
     private void TriggerSonicBoom()
     {
         Debug.Log("<color=yellow>[SONIC BOOM]</color> Ability triggered!");
+
+        if (CameraShake.Instance != null)
+        {
+            CameraShake.Instance.Shake(0.05f, 0.25f);
+        }
 
         if (birdData.shockwavePrefab != null)
         {
@@ -122,6 +127,11 @@ public class BirdAbilities : MonoBehaviour
             if (tntRb != null) tntRb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.8f, 0f);
 
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 8f);
+
+            if (CameraShake.Instance != null)
+            {
+                CameraShake.Instance.Shake(0.04f, 0.15f); // Quick crisp jolt!
+            }
         }
     }
 
@@ -171,8 +181,23 @@ public class BirdAbilities : MonoBehaviour
 
     private void TriggerHeavyFall()
     {
+        isHeavyFalling = true; // Arm the ground pound!
         rb.linearVelocity = new Vector2(0f, -birdData.abilityPower);
         rb.gravityScale = movementScript.DefaultGravity * 3f;
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        // When the meteor dive hits ANY object or ground... SHAKE THE EARTH!
+        if (isHeavyFalling)
+        {
+            isHeavyFalling = false; // Disarm
+
+            if (CameraShake.Instance != null)
+            {
+                CameraShake.Instance.Shake(0.12f, 0.35f); // Thunderous slam shake!
+            }
+        }
     }
 
     // ==========================================

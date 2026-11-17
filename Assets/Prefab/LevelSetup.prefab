@@ -1249,6 +1249,8 @@ GameObject:
   - component: {fileID: 114527941289312051}
   - component: {fileID: 6364192432532641627}
   - component: {fileID: 5864332874002114773}
+  - component: {fileID: 2431837810159264522}
+  - component: {fileID: 8559542061166942210}
   m_Layer: 0
   m_Name: GameManager
   m_TagString: Untagged
@@ -1287,15 +1289,17 @@ MonoBehaviour:
   loseScreenGroup: {fileID: 8803323633215039762}
   scoreText: {fileID: 8782007111457892639}
   scoreTag: {fileID: 1181180138513645077}
-  pointsPerUnusedBird: 10000
   starLeft: {fileID: 8881515187325166242}
   starCenter: {fileID: 5118402341737866406}
   starRight: {fileID: 1920169075865753649}
   earnedStarColor: {r: 1, g: 1, b: 1, a: 1}
   unearnedStarColor: {r: 0.2830189, g: 0.24937703, b: 0.24937703, a: 1}
+  scoreBatchRadius: 8
+  pointsPerUnusedBird: 10000
   hasBirdLaunched: 0
   isGameOver: 0
   isWinScreenVisible: 0
+  currentBirdMultiplier: 1
 --- !u!114 &5864332874002114773
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1319,6 +1323,34 @@ MonoBehaviour:
   - {fileID: 8714173713140954394}
   spacingDistance: 2
   slingshotCenter: {fileID: 0}
+--- !u!114 &2431837810159264522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6848222029216852061}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2b8f9e686092e834db298c134dc62a39, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraShake
+--- !u!114 &8559542061166942210
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6848222029216852061}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a560b054a937124c83c1edcb420d292, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::GlobalWindManager
+  maxHorizontalWind: 2.5
+  swingSpeed: 0.3
+  maxVerticalTurbulence: 0.8
+  turbulenceSpeed: 0.5
 --- !u!1 &6885571107629963868
 GameObject:
   m_ObjectHideFlags: 0

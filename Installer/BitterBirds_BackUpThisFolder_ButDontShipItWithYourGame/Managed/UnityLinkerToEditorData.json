@@ -529,7 +529,9 @@
           },
           {
             "name": "MeshRenderer",
-            "scenes": [],
+            "scenes": [
+              "Assets/Scenes/BitterBirds.unity"
+            ],
             "dependencyType": 0,
             "icon": null
           },

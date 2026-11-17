@@ -8,7 +8,7 @@ using System.Collections.Generic;
 public class StructureGeneratorWindow : EditorWindow
 {
     // ==========================================
-    // YOUR ASSET LIBRARY
+    // YOUR ORIGINAL ASSET LIBRARY (100% PRESERVED)
     // ==========================================
     [Header("Wood")]
     public GameObject w_SolidCrate, w_FrameCrate, w_PlankCrate, w_Plank, w_Pillar, w_Triangle, w_Boulder, w_Small;
@@ -22,6 +22,12 @@ public class StructureGeneratorWindow : EditorWindow
     [Header("Extras")]
     public GameObject tnt;
     public GameObject[] enemyPrefabs = new GameObject[0];
+
+    // ==========================================
+    // NEW: DYNAMIC CUSTOM OBJECT LIBRARY
+    // ==========================================
+    public List<string> customKeys = new List<string>();
+    public List<GameObject> customPrefabs = new List<GameObject>();
 
     private Vector2 scrollPos;
 
@@ -37,7 +43,7 @@ public class StructureGeneratorWindow : EditorWindow
 
     private void OnEnable()
     {
-        // 1. Load your saved prefabs
+        // 1. Load your original saved prefabs (Keys unchanged!)
         w_SolidCrate = LoadSavedPrefab("w_SolidCrate"); w_FrameCrate = LoadSavedPrefab("w_FrameCrate");
         w_PlankCrate = LoadSavedPrefab("w_PlankCrate"); w_Plank = LoadSavedPrefab("w_Plank");
         w_Pillar = LoadSavedPrefab("w_Pillar"); w_Triangle = LoadSavedPrefab("w_Triangle");
@@ -57,7 +63,17 @@ public class StructureGeneratorWindow : EditorWindow
         enemyPrefabs = new GameObject[enemyCount];
         for (int i = 0; i < enemyCount; i++) enemyPrefabs[i] = LoadSavedPrefab("enemyPrefabs_" + i);
 
-        // 2. Automatically find all your custom building scripts!
+        // 2. Load any dynamic custom items you add
+        customKeys.Clear();
+        customPrefabs.Clear();
+        int customCount = EditorPrefs.GetInt("CustomItems_Count", 0);
+        for (int i = 0; i < customCount; i++)
+        {
+            customKeys.Add(EditorPrefs.GetString("CustomKey_" + i, "new_item"));
+            customPrefabs.Add(LoadSavedPrefab("CustomPrefab_" + i));
+        }
+
+        // 3. Automatically find all your custom building scripts!
         FindAllBlueprints();
     }
 
@@ -66,7 +82,6 @@ public class StructureGeneratorWindow : EditorWindow
         allBlueprints.Clear();
         blueprintSelections.Clear();
 
-        // This searches EVERY folder and subfolder in the project automatically
         var types = Assembly.GetExecutingAssembly().GetTypes()
             .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(StructureBlueprint)));
 
@@ -76,10 +91,8 @@ public class StructureGeneratorWindow : EditorWindow
             allBlueprints.Add(blueprint);
         }
 
-        // Sort them alphabetically to keep the list organized
         allBlueprints = allBlueprints.OrderBy(b => b.Name).ToList();
 
-        // Add a checkbox state (default to true) for every blueprint we found
         for (int i = 0; i < allBlueprints.Count; i++)
         {
             blueprintSelections.Add(true);
@@ -89,6 +102,59 @@ public class StructureGeneratorWindow : EditorWindow
     private void OnGUI()
     {
         scrollPos = EditorGUILayout.BeginScrollView(scrollPos);
+
+        // ===============================================
+        // NEW: DYNAMIC CUSTOM OBJECT SECTION
+        // ===============================================
+        GUILayout.Space(5);
+        GUI.backgroundColor = new Color(0.4f, 0.8f, 1f);
+        GUILayout.BeginVertical("box");
+        GUI.backgroundColor = Color.white;
+
+        GUILayout.Label("CUSTOM OBJECTS (No Script Editing Required!)", EditorStyles.boldLabel);
+        EditorGUILayout.HelpBox("Add items here, type a name, and drag a prefab. Spawn in blueprints using: tools.Spawn(\"name\", x, y, parent);", MessageType.Info);
+        GUILayout.Space(5);
+
+        EditorGUI.BeginChangeCheck();
+        for (int i = 0; i < customKeys.Count; i++)
+        {
+            GUILayout.BeginHorizontal();
+            customKeys[i] = EditorGUILayout.TextField(customKeys[i], GUILayout.Width(140));
+            customPrefabs[i] = (GameObject)EditorGUILayout.ObjectField(customPrefabs[i], typeof(GameObject), false);
+
+            GUI.backgroundColor = Color.red;
+            if (GUILayout.Button("X", GUILayout.Width(25)))
+            {
+                customKeys.RemoveAt(i);
+                customPrefabs.RemoveAt(i);
+                SaveCustomLibrary();
+                GUIUtility.ExitGUI();
+            }
+            GUI.backgroundColor = Color.white;
+            GUILayout.EndHorizontal();
+        }
+
+        GUILayout.Space(5);
+        GUI.backgroundColor = Color.cyan;
+        if (GUILayout.Button("+ ADD NEW MATERIAL / OBJECT", GUILayout.Height(30)))
+        {
+            customKeys.Add("new_item_" + customKeys.Count);
+            customPrefabs.Add(null);
+            SaveCustomLibrary();
+        }
+        GUI.backgroundColor = Color.white;
+
+        if (EditorGUI.EndChangeCheck())
+        {
+            SaveCustomLibrary();
+        }
+
+        GUILayout.EndVertical();
+
+        // ===============================================
+        // ORIGINAL STATIC ASSETS (UNTOUCHED)
+        // ===============================================
+        GUILayout.Space(15);
         GUILayout.Label("ASSIGN PREFABS (Auto-Saves)", EditorStyles.boldLabel);
 
         // --- WOOD ---
@@ -142,7 +208,6 @@ public class StructureGeneratorWindow : EditorWindow
 
         if (allBlueprints.Count > 0)
         {
-            // Quick Select / Deselect All Buttons
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Select All"))
             {
@@ -156,7 +221,6 @@ public class StructureGeneratorWindow : EditorWindow
 
             GUILayout.Space(10);
 
-            // Draw the Checkboxes inside a nice visual box
             GUILayout.BeginVertical("box");
             for (int i = 0; i < allBlueprints.Count; i++)
             {
@@ -166,13 +230,11 @@ public class StructureGeneratorWindow : EditorWindow
 
             GUILayout.Space(10);
 
-            // The big Generate Button
             GUI.backgroundColor = Color.green;
             if (GUILayout.Button("GENERATE CHECKED STRUCTURES", GUILayout.Height(40)))
             {
                 int generatedCount = 0;
 
-                // Loop through the list and only build the ones that are checked!
                 for (int i = 0; i < allBlueprints.Count; i++)
                 {
                     if (blueprintSelections[i])
@@ -202,6 +264,16 @@ public class StructureGeneratorWindow : EditorWindow
         EditorGUILayout.EndScrollView();
     }
 
+    private void SaveCustomLibrary()
+    {
+        EditorPrefs.SetInt("CustomItems_Count", customKeys.Count);
+        for (int i = 0; i < customKeys.Count; i++)
+        {
+            EditorPrefs.SetString("CustomKey_" + i, customKeys[i]);
+            SavePrefabPath("CustomPrefab_" + i, customPrefabs[i]);
+        }
+    }
+
     private void GenerateStructure(StructureBlueprint blueprint)
     {
         string folder = "Assets/Resources/EpicStructures";
@@ -209,7 +281,6 @@ public class StructureGeneratorWindow : EditorWindow
 
         GameObject parent = new GameObject(blueprint.Name);
 
-        // This calls the specific building's math!
         blueprint.Build(this, parent);
 
         string path = $"{folder}/{blueprint.Name}.prefab";
@@ -241,12 +312,48 @@ public class StructureGeneratorWindow : EditorWindow
     // PUBLIC HELPERS (Your Blueprint Scripts need these!)
     // =========================================================
 
-    public void Spawn(GameObject prefab, float x, float y, GameObject parent)
+    public GameObject GetCustom(string key)
     {
-        if (prefab == null) return;
+        int index = customKeys.IndexOf(key);
+        if (index != -1 && index < customPrefabs.Count && customPrefabs[index] != null)
+        {
+            return customPrefabs[index];
+        }
+        Debug.LogError($"<color=red>Structure Builder:</color> Custom item '{key}' is missing or empty!");
+        return null;
+    }
+
+
+    // =========================================================
+    // PUBLIC HELPERS (With Rotation, Flipping, and Stable Balloons!)
+    // =========================================================
+
+    public GameObject Spawn(string customKey, float x, float y, GameObject parent, float rotationZ = 0f, bool flipX = false)
+    {
+        GameObject prefab = GetCustom(customKey);
+        if (prefab != null) return Spawn(prefab, x, y, parent, rotationZ, flipX);
+        return null;
+    }
+
+    public GameObject Spawn(GameObject prefab, float x, float y, GameObject parent, float rotationZ = 0f, bool flipX = false)
+    {
+        if (prefab == null) return null;
+
+        // Spawn with rotation!
+        Quaternion rot = Quaternion.Euler(0, 0, rotationZ);
         GameObject obj = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
         obj.transform.position = new Vector2(x, y);
+        obj.transform.rotation = rot;
         obj.transform.parent = parent.transform;
+
+        // Flip horizontally if requested (Perfect for Ramps!)
+        if (flipX)
+        {
+            Vector3 s = obj.transform.localScale;
+            obj.transform.localScale = new Vector3(-Mathf.Abs(s.x), s.y, s.z);
+        }
+
+        return obj;
     }
 
     public void SpawnRandomEnemy(float x, float y, GameObject parent)
@@ -254,5 +361,83 @@ public class StructureGeneratorWindow : EditorWindow
         if (enemyPrefabs == null || enemyPrefabs.Length == 0) return;
         int randomIndex = Random.Range(0, enemyPrefabs.Length);
         Spawn(enemyPrefabs[randomIndex], x, y, parent);
+    }
+
+    public GameObject AttachBalloon(string balloonName, string threadName, GameObject targetObject, float xOffset = 0f, float threadHeight = 2f)
+    {
+        if (targetObject == null) return null;
+
+        Vector3 targetPos = targetObject.transform.position;
+        float attachX = targetPos.x + xOffset;
+        float balloonY = targetPos.y + 0.5f + threadHeight + 0.5f;
+
+        // 1. Spawn the balloon inside the level
+        GameObject balloon = Spawn(balloonName, attachX, balloonY, targetObject.transform.parent.gameObject);
+
+        // 2. CRUCIAL: Spawn the thread AS A CHILD OF THE BALLOON!
+        GameObject thread = Spawn(threadName, attachX, targetPos.y + 1.5f, balloon);
+
+        if (balloon != null)
+        {
+            DistanceJoint2D[] strayJoints = balloon.GetComponents<DistanceJoint2D>();
+            foreach (var j in strayJoints) DestroyImmediate(j);
+
+            DistanceJoint2D rope = balloon.AddComponent<DistanceJoint2D>();
+            rope.connectedBody = targetObject.GetComponent<Rigidbody2D>();
+
+            // ==============================================================
+            // --- THE PENDULUM FIX: TIE KNOT TO THE BOTTOM OF THE BALLOON! ---
+            // ==============================================================
+            rope.anchor = new Vector2(0f, -0.5f); // Moves knot from center to bottom!
+
+            rope.autoConfigureConnectedAnchor = false;
+
+            Vector3 worldKnot = new Vector3(attachX, targetPos.y + 0.5f, 0);
+            Vector2 localAnchor = targetObject.transform.InverseTransformPoint(worldKnot);
+            rope.connectedAnchor = localAnchor;
+
+            rope.autoConfigureDistance = false;
+            rope.distance = threadHeight + 0.5f;
+            rope.maxDistanceOnly = true;
+
+            if (thread != null)
+            {
+                RopeFollow rf = thread.AddComponent<RopeFollow>();
+                rf.connectedPlank = targetObject.transform;
+                rf.localKnotOffset = localAnchor;
+            }
+        }
+
+        return balloon;
+    }
+
+
+    // =========================================================
+    // SCALE-PROOF ROPE CONNECTOR (Uses World Coordinates!)
+    // =========================================================
+    public void TieRope(GameObject topObject, GameObject bottomObject, float worldX)
+    {
+        if (topObject == null || bottomObject == null) return;
+
+        // 1. Pick the exact world points for top and bottom along the vertical line
+        float topWorldY = topObject.transform.position.y - 0.5f;
+        float bottomWorldY = bottomObject.transform.position.y + 1.0f;
+
+        Vector3 worldPointTop = new Vector3(worldX, topWorldY, 0);
+        Vector3 worldPointBottom = new Vector3(worldX, bottomWorldY, 0);
+
+        // 2. Add the Joint to the top object
+        DistanceJoint2D rope = topObject.AddComponent<DistanceJoint2D>();
+        rope.connectedBody = bottomObject.GetComponent<Rigidbody2D>();
+
+        rope.autoConfigureConnectedAnchor = false;
+
+        // 3. THE MAGIC: InverseTransformPoint automatically handles Scale X: 2 and Scale X: 1.93!
+        rope.anchor = topObject.transform.InverseTransformPoint(worldPointTop);
+        rope.connectedAnchor = bottomObject.transform.InverseTransformPoint(worldPointBottom);
+
+        rope.autoConfigureDistance = false;
+        rope.distance = Mathf.Abs(topWorldY - bottomWorldY);
+        rope.maxDistanceOnly = true;
     }
 }

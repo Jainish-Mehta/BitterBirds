@@ -194,11 +194,11 @@ public class Movement : MonoBehaviour
         Vector3 pointerWorldPosition = Camera.main.ScreenToWorldPoint(new Vector3(pointerScreenPosition.x, pointerScreenPosition.y, zDepth));
         pointerWorldPosition.z = 0f;
 
+        // ==========================================
+        // POINTER DOWN (Start Dragging)
+        // ==========================================
         if (Pointer.current.press.wasPressedThisFrame)
         {
-            // =========================================================
-            // THE FIX: PREVENT DRAGGING IF PAUSED OR CLICKING UI!
-            // =========================================================
             if (Time.timeScale == 0f) return;
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
             if (GameManager.Instance != null && GameManager.Instance.isGameOver) return;
@@ -211,18 +211,27 @@ public class Movement : MonoBehaviour
 
                 isDragging = true;
                 hasHitObstacle = false;
-                rb.bodyType = RigidbodyType2D.Dynamic;
-                rb.gravityScale = 0f;
+
+                // --- THE WIGGLE FIX: Set to KINEMATIC while dragging! ---
+                rb.bodyType = RigidbodyType2D.Kinematic;
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+
                 birdCollider.sharedMaterial = slipperyMaterial;
+
                 if (woodCollider != null)
                 {
                     woodCollider.enabled = true;
                     woodCollider.sharedMaterial = slipperyMaterial;
                 }
+
                 dragTargetPosition = transform.position;
             }
         }
 
+        // ==========================================
+        // POINTER UP (Release Bird)
+        // ==========================================
         if (Pointer.current.press.wasReleasedThisFrame)
         {
             if (isDragging)
@@ -232,6 +241,8 @@ public class Movement : MonoBehaviour
                 if (rightLine != null) rightLine.enabled = false;
                 if (woodCollider != null) woodCollider.enabled = false;
 
+                // --- THE LAUNCH: Set back to DYNAMIC instantly! ---
+                rb.bodyType = RigidbodyType2D.Dynamic;
                 birdCollider.sharedMaterial = normalMaterial;
                 rb.linearVelocity = Vector2.zero;
 
@@ -248,10 +259,7 @@ public class Movement : MonoBehaviour
                 if (trajectoryScript != null) trajectoryScript.HideTrajectory();
 
                 BirdManager manager = Object.FindAnyObjectByType<BirdManager>();
-                if (manager != null)
-                {
-                    manager.RecordBirdLaunch();
-                }
+                if (manager != null) manager.RecordBirdLaunch();
 
                 if (AudioManager.Instance != null)
                 {

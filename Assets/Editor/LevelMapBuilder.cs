@@ -1,13 +1,11 @@
 using UnityEngine;
 using UnityEditor;
+using UnityEngine.SceneManagement;
 using TMPro;
 
 public class LevelMapBuilder : EditorWindow
 {
     public GameObject buttonPrefab;
-
-    // We don't save the Grid Parent to EditorPrefs because it's a Scene object, 
-    // not a hard drive file. But we CAN try to auto-find it!
     public Transform gridParent;
 
     public int startLevel = 1;
@@ -32,25 +30,44 @@ public class LevelMapBuilder : EditorWindow
         startLevel = EditorPrefs.GetInt("MapBuilder_Start", 1);
         endLevel = EditorPrefs.GetInt("MapBuilder_End", 10);
 
-        // 3. Try to auto-find the LevelGrid in the scene!
-        GameObject gridObj = GameObject.Find("LevelGrid");
-        if (gridObj != null)
+        AutoFindGrid();
+    }
+
+    private void AutoFindGrid()
+    {
+        // Search the active scene for "LevelGrid"
+        if (gridParent == null)
         {
-            gridParent = gridObj.transform;
+            GameObject gridObj = GameObject.Find("LevelGrid");
+            if (gridObj != null)
+            {
+                gridParent = gridObj.transform;
+            }
         }
     }
 
     private void OnGUI()
     {
+        // --- THE FIX: Constantly auto-find whenever you switch scenes! ---
+        AutoFindGrid();
+
         GUILayout.Label("Level Map Generator", EditorStyles.boldLabel);
+        GUILayout.Space(5);
+
+        // Helper message to remind you which scene you are in
+        string currentScene = SceneManager.GetActiveScene().name;
+        if (gridParent == null)
+        {
+            EditorGUILayout.HelpBox($"You are in scene '{currentScene}'. Open your 'LevelMap' scene to auto-connect the LevelGrid!", MessageType.Warning);
+        }
+
         GUILayout.Space(10);
 
-        // --- THE PREFAB SAVING LOGIC ---
+        // --- PREFAB SAVING ---
         EditorGUI.BeginChangeCheck();
         buttonPrefab = (GameObject)EditorGUILayout.ObjectField("Button Prefab", buttonPrefab, typeof(GameObject), false);
         if (EditorGUI.EndChangeCheck() && buttonPrefab != null)
         {
-            // If you drag a new prefab in, save its path permanently!
             string path = AssetDatabase.GetAssetPath(buttonPrefab);
             EditorPrefs.SetString("MapBuilder_ButtonPrefab", path);
         }
@@ -59,7 +76,7 @@ public class LevelMapBuilder : EditorWindow
 
         GUILayout.Space(10);
 
-        // --- THE NUMBER SAVING LOGIC ---
+        // --- NUMBER SAVING ---
         EditorGUI.BeginChangeCheck();
         startLevel = EditorGUILayout.IntField("Start Level", startLevel);
         endLevel = EditorGUILayout.IntField("End Level", endLevel);
@@ -88,7 +105,7 @@ public class LevelMapBuilder : EditorWindow
     {
         if (buttonPrefab == null || gridParent == null)
         {
-            Debug.LogError("Map Builder: You must assign the Button Prefab and the Grid Parent!");
+            Debug.LogError("Map Builder: You must assign the Button Prefab and be inside your LevelMap scene!");
             return;
         }
 

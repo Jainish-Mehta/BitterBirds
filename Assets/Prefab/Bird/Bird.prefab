@@ -396,13 +396,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b95378f53a5b9e14495084405a5db69c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Zoom
+  minManualZoom: 14
+  maxManualZoom: 21
+  scrollSensitivity: 1
+  pinchSensitivity: 1
   idleZoom: 21
   maxAimingZoom: 25
   maxFlyingZoom: 32
   zoomSpeed: 6
   minSpeedForZoom: 10
   maxSpeedForZoom: 15
-  showZoomDebugLogs: 1
 --- !u!114 &28823361645246922
 MonoBehaviour:
   m_ObjectHideFlags: 0
