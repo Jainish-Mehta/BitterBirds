@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Unity.Cinemachine;
-using UnityEngine.EventSystems; // <--- ADDED for UI detection!
+using UnityEngine.EventSystems;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
@@ -32,6 +32,7 @@ public class Movement : MonoBehaviour
     public bool isDragging = false;
     public bool isFlying = false;
     public bool isClone = false;
+    public static bool isSpawningClone = false;
 
     private bool hasHitObstacle = false;
 
@@ -67,6 +68,10 @@ public class Movement : MonoBehaviour
 
         rb.interpolation = RigidbodyInterpolation2D.Interpolate;
         defaultGravity = rb.gravityScale;
+
+        // Clones stay Dynamic and skip all 7 GameObject.Find() calls & PhysicsMaterial allocations!
+        if (isSpawningClone) return;
+
         rb.bodyType = RigidbodyType2D.Kinematic;
 
         slipperyMaterial = new PhysicsMaterial2D("SlipperyCode") { friction = 0f, bounciness = 0f };
@@ -122,7 +127,7 @@ public class Movement : MonoBehaviour
 
     private void Update()
     {
-        HandleMouseAndVisuals();
+        if (!isClone) HandleMouseAndVisuals();
 
         if (isFlying)
         {
@@ -144,7 +149,7 @@ public class Movement : MonoBehaviour
                 }
             }
 
-            if (AudioManager.Instance != null)
+            if (!isClone && AudioManager.Instance != null)
                 AudioManager.Instance.UpdateFlightWind(rb.linearVelocity.magnitude);
 
             if (!hasHitObstacle && rb.linearVelocity.sqrMagnitude > 0.1f)
@@ -171,6 +176,7 @@ public class Movement : MonoBehaviour
 
     private void HandleCamera()
     {
+        if (isClone) return;
         if (cineCam == null || camComposer == null || slingShotCenter == null) return;
 
         if (isFlying || hasHitObstacle)
@@ -348,7 +354,7 @@ public class Movement : MonoBehaviour
             hasHitObstacle = true;
             isFlying = false;
 
-            if (AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+            if (!isClone && AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
             Invoke(nameof(resetBird), resetDelayAfterCollision);
         }
     }
@@ -357,13 +363,13 @@ public class Movement : MonoBehaviour
     {
         if (collision.gameObject.CompareTag("Boundary Limits"))
         {
-            if (AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+            if (!isClone && AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
             resetBird();
         }
     }
 
     private void OnDestroy()
     {
-        if (isFlying && AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+        if (!isClone && isFlying && AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
     }
 }

@@ -64,6 +64,7 @@ public class LevelButton : MonoBehaviour
 
     public void ClickLoadLevel()
     {
+        Time.timeScale = 1f;
         string levelName = "Level" + levelNumber;
         SceneManager.LoadScene(levelName);
     }

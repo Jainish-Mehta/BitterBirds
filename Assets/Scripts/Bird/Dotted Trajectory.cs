@@ -12,6 +12,8 @@ public class DottedTrajectory : MonoBehaviour
 
     private void Start()
     {
+        Movement move = GetComponent<Movement>();
+        if (move != null && move.isClone) return;
         if (dotPrefab == null)
         {
             Debug.LogError("TRAJECTORY: You must assign the Dot Prefab in the Inspector!");
@@ -91,6 +93,19 @@ public class DottedTrajectory : MonoBehaviour
         for (int i = 0; i < maxTrajectoryDots; i++)
         {
             dotsList[i].SetActive(false);
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (dotsList == null) return;
+
+        for (int i = 0; i < dotsList.Length; i++)
+        {
+            if (dotsList[i] != null)
+            {
+                Destroy(dotsList[i]);
+            }
         }
     }
 }

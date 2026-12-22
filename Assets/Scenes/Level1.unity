@@ -6241,23 +6241,6 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
---- !u!1 &1117856878 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 6848222029216852061, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
-  m_PrefabInstance: {fileID: 1778429660}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1117856882
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1117856878}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2b8f9e686092e834db298c134dc62a39, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CameraShake
 --- !u!1 &1166940161
 GameObject:
   m_ObjectHideFlags: 0
@@ -166393,14 +166376,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: LevelSetup
       objectReference: {fileID: 0}
-    - target: {fileID: 1749943813785394099, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
-      propertyPath: m_IsActive
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3984730765597271530, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
-      propertyPath: m_Camera
-      value: 
-      objectReference: {fileID: 1716824039}
     - target: {fileID: 6029255666553907821, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
       propertyPath: m_LocalPosition.x
       value: 79.73228
@@ -166444,10 +166419,7 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 6848222029216852061, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 1117856882}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
 --- !u!1 &1779806867
 GameObject:

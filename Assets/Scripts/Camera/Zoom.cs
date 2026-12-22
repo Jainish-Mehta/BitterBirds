@@ -107,15 +107,14 @@ public class Zoom : MonoBehaviour
         // 2. CALCULATE CINEMATIC ZOOM
         // ====================================================
         float dragZoom = idleZoom;
-        float stretch = 0f;
 
         if (movementScript != null && movementScript.isDragging)
         {
-            stretch = movementScript.GetStretchRatio();
-
-            // Make sure aiming zoom is never smaller than our manual zoom!
-            float targetAiming = Mathf.Max(idleZoom, maxAimingZoom);
-            dragZoom = Mathf.Lerp(idleZoom, targetAiming, stretch);
+            float stretch = movementScript.GetStretchRatio();
+            if (stretch > 0.15f)
+            {
+                dragZoom = Mathf.Max(idleZoom, maxAimingZoom);
+            }
         }
 
         float flightZoom = idleZoom;

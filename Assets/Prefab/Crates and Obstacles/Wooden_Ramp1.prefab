@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 4547189981000879839}
   - component: {fileID: -7586716643346260562}
   - component: {fileID: -6383622642995037525}
+  - component: {fileID: 3097481328109458050}
   m_Layer: 0
   m_Name: Wooden_Ramp1
   m_TagString: Untagged
@@ -160,3 +161,30 @@ PolygonCollider2D:
       - {x: 0.5, y: -0.40625}
       - {x: -0.40625, y: 0.5}
   m_UseDelaunayMesh: 1
+--- !u!50 &3097481328109458050
+Rigidbody2D:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5684602055183338477}
+  m_BodyType: 0
+  m_Simulated: 1
+  m_UseFullKinematicContacts: 0
+  m_UseAutoMass: 0
+  m_Mass: 1
+  m_LinearDamping: 0
+  m_AngularDamping: 0.05
+  m_GravityScale: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_Interpolate: 0
+  m_SleepingMode: 1
+  m_CollisionDetection: 0
+  m_Constraints: 0

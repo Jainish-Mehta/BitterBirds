@@ -30,15 +30,26 @@ public class CameraShake : MonoBehaviour
         shakeTimer = totalDuration;
     }
 
+    private Vector2 lastOffset = Vector2.zero;
+
     private void LateUpdate()
     {
-        if (shakeTimer > 0 && composer != null)
+        if (composer == null) return;
+
+        // Undo the previous frame's shake offset so the camera never drifts
+        if (lastOffset != Vector2.zero)
+        {
+            composer.Composition.ScreenPosition -= lastOffset;
+            lastOffset = Vector2.zero;
+        }
+
+        if (shakeTimer > 0f)
         {
             shakeTimer -= Time.deltaTime;
 
-            float currentPower = shakeIntensity * (shakeTimer / totalDuration);
-            Vector2 randomOffset = Random.insideUnitCircle * currentPower;
-            composer.Composition.ScreenPosition += randomOffset;
+            float currentPower = shakeIntensity * Mathf.Max(0f, shakeTimer / totalDuration);
+            lastOffset = Random.insideUnitCircle * currentPower;
+            composer.Composition.ScreenPosition += lastOffset;
         }
         else
         {

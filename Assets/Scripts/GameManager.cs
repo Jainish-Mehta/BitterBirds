@@ -38,6 +38,7 @@ public class GameManager : MonoBehaviour
     public int currentBirdMultiplier = 1;
 
     private List<FloatingScore> activeScoreTexts = new List<FloatingScore>();
+    private GameObject floatingScorePrefab;
 
     // --- NEW: SCORE TRACKING FOR THE RECEIPT ---
     // Tracks: "Object Name (Multiplier x)" -> Total Points Earned
@@ -55,6 +56,7 @@ public class GameManager : MonoBehaviour
 
     private void Start()
     {
+        floatingScorePrefab = Resources.Load<GameObject>("FloatingScorePrefab");
         HideWinScreen();
         hasBirdLaunched = false;
         isGameOver = false;
@@ -118,10 +120,12 @@ public class GameManager : MonoBehaviour
 
     private void SpawnNewFloatingText(int points, Vector3 position, Color color)
     {
-        GameObject scorePrefab = Resources.Load<GameObject>("FloatingScorePrefab");
-        if (scorePrefab != null)
+        if (floatingScorePrefab == null)
+            floatingScorePrefab = Resources.Load<GameObject>("FloatingScorePrefab");
+
+        if (floatingScorePrefab != null)
         {
-            GameObject newTextObj = Instantiate(scorePrefab, position, Quaternion.identity);
+            GameObject newTextObj = Instantiate(floatingScorePrefab, position, Quaternion.identity);
             FloatingScore fsScript = newTextObj.GetComponent<FloatingScore>();
             if (fsScript != null)
             {
@@ -219,7 +223,10 @@ public class GameManager : MonoBehaviour
             {
                 currentScore += birdBonusPoints;
                 UpdateScoreDisplay();
-                SpawnNewFloatingText(birdBonusPoints, Camera.main.transform.position + new Vector3(0, 2, 10), Color.yellow);
+                Vector3 popupPos = Camera.main != null
+                    ? Camera.main.transform.position + new Vector3(0, 2, 10)
+                    : Vector3.zero;
+                SpawnNewFloatingText(birdBonusPoints, popupPos, Color.yellow);
             }
         }
 

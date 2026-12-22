@@ -44,6 +44,27 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/SelectLevelMap.unity
     guid: 7fe9ec2fa07a11c4d88971be5ab645f6
+  - enabled: 1
+    path: Assets/Scenes/Level15.unity
+    guid: babf1e345bba7f14cbddb17f89d25797
+  - enabled: 1
+    path: Assets/Scenes/Level11.unity
+    guid: 11ea0cd70468da14ba899ff63eb1a69d
+  - enabled: 1
+    path: Assets/Scenes/Level12.unity
+    guid: 88c974b5078db754a8130a33abd8bee7
+  - enabled: 1
+    path: Assets/Scenes/Level13.unity
+    guid: 384bcad58bd7cdf4abc7a76ad573fdf3
+  - enabled: 1
+    path: Assets/Scenes/Level14.unity
+    guid: aa34fd473d3f61244b393ef65fb04c60
+  - enabled: 1
+    path: Assets/Scenes/Level16.unity
+    guid: 4fd2537fe0128c243b5238d1d1f25533
+  - enabled: 1
+    path: Assets/Scenes/Level17.unity
+    guid: 891df4a72311cc244b576fcfb02a4285
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}

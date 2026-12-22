@@ -75,6 +75,7 @@ public class BirdManager : MonoBehaviour
 
         if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame)
         {
+            if (Camera.main == null) return;
             if (currentActiveBird != null)
             {
                 Movement currentMove = currentActiveBird.GetComponent<Movement>();

@@ -1,0 +1,650 @@
+﻿
+===== Assets\Scripts\Enemy\Enemy SOs\Enemy Data.cs =====
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "New Enemy Data", menuName = "BitterBirds/Enemy Data")]
+public class EnemyData : ScriptableObject
+{
+    [Header("Enemy Info")]
+    public string enemyName = "Basic Pig";
+    [TextArea(2, 4)]
+    public string description = "A low-level enemy that pops easily.";
+
+    [Header("Stats")]
+    public float maxHealth = 30f;
+    public int pointValue = 500;
+
+    [Header("Visuals")]
+    public Sprite defaultSprite;
+    [Tooltip("The color of the floating score text when this enemy dies!")]
+    public Color scoreTextColor = Color.green;
+
+    [Header("Audio")]
+    public AudioClip gruntSound; 
+    public AudioClip popSound;
+    public AudioClip damagedSound;
+}
+
+===== Assets\Scripts\Enemy\Enemy.cs =====
+using UnityEngine;
+
+public class Enemy : MonoBehaviour
+{
+    [Header("Data")]
+    public EnemyData enemyData;
+
+    [Header("Physics Tuning")]
+    public float fragility = 3f;
+
+
+    [SerializeField] private GameObject poof;
+    private bool isDead = false;
+
+    private float currentHealth;
+
+    private void Start()
+    {
+        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+
+        if (enemyData != null)
+        {
+            currentHealth = enemyData.maxHealth;
+            sr.sprite = enemyData.defaultSprite;
+            gameObject.name = enemyData.enemyName;
+        }
+        else
+        {
+            Debug.LogError("Enemy is missing its EnemyData!");
+        }
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (GameManager.Instance != null && GameManager.Instance.isWinScreenVisible) return;
+
+        float impactSpeed = collision.relativeVelocity.magnitude;
+
+        if (impactSpeed > 1.0f)
+        {
+            if (AudioManager.Instance != null && enemyData != null && enemyData.gruntSound != null)
+            {
+                // Play specific pig grunt from EnemyData at 40% volume
+                AudioManager.Instance.PlaySound(enemyData.damagedSound, 0.4f);
+            }
+        }
+
+        // 2. DEAL DAMAGE
+        if (impactSpeed > 1.5f)
+        {
+            float incomingMass = 1f;
+            if (collision.rigidbody != null)
+            {
+                incomingMass = collision.rigidbody.mass;
+            }
+
+            float damageAmount = impactSpeed * incomingMass * fragility;
+            TakeDamage(damageAmount);
+        }
+    }
+
+    private void TakeDamage(float damage)
+    {
+        currentHealth -= damage;
+
+        if (currentHealth <= 0)
+        {
+            Die();
+        }
+    }
+
+    private void Die()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        if (poof != null)
+        {
+            Instantiate(poof, transform.position, Quaternion.identity);
+        }
+
+        if (AudioManager.Instance != null && enemyData != null && enemyData.popSound != null)
+        {
+            AudioManager.Instance.PlaySound(enemyData.popSound, 0.4f);
+        }
+
+        if (GameManager.Instance != null && enemyData != null)
+        {
+            // Send the name, true (it IS an enemy), points, position, and custom color!
+            GameManager.Instance.RegisterScoreHit(enemyData.enemyName, true, enemyData.pointValue, transform.position, enemyData.scoreTextColor);
+
+            GameManager.Instance.PigDestroyed(gameObject.name);
+        }
+
+        Destroy(gameObject);
+    }
+}
+
+===== Assets\Scripts\Crates and Obstacles\Crate and Obstacles SOs\BlockData.cs =====
+using UnityEngine;
+
+[CreateAssetMenu(fileName = "New Block Data", menuName = "BitterBirds/Block Data")]
+public class BlockData : ScriptableObject
+{
+    [Header("Block Info")]
+    public string blockName = "New Block";
+    public string blockDescription = "Description of the block goes here.";
+
+    [Header("Effects")]
+    public GameObject explosion; // Drag your explosion prefab here!
+    public AudioClip breakSound;
+    public AudioClip impactSound;
+
+    public float maxHealth = 50f;
+    public int pointValue = 100; 
+
+    [Header("Visuals")]
+    public Sprite fullHealthSprite; 
+    public Sprite damagedSprite;
+
+    [Header("TNT Settings")]
+    public bool isTNT = false;           
+    public float explosionRadius = 3f;   
+    public float explosionForce = 50f;   
+    public float explosionDamage = 100f;
+}
+
+===== Assets\Scripts\Crates and Obstacles\DestructibleBlock.cs =====
+    using UnityEngine;
+
+public class DestructibleBlock : MonoBehaviour
+{
+    [Header("Data")]
+    public BlockData blockData;
+
+    [Header("Physics Tuning")]
+    public float fragility = 5f;
+
+    private float currentHealth;
+    private SpriteRenderer sr;
+    private bool isDamaged = false;
+    private bool isDead = false;
+
+    private void Start()
+    {
+        sr = GetComponent<SpriteRenderer>();
+
+        if (blockData != null)
+        {
+            currentHealth = blockData.maxHealth;
+            sr.sprite = blockData.fullHealthSprite;
+        }
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (GameManager.Instance != null && !GameManager.Instance.hasBirdLaunched) return;
+        if (GameManager.Instance != null && GameManager.Instance.isWinScreenVisible) return;
+        float impactSpeed = collision.relativeVelocity.magnitude;
+
+        if (impactSpeed > 0.5f)
+        {
+            if (AudioManager.Instance != null && blockData != null && blockData.impactSound != null)
+            {
+                // Calculate volume: speed of 10 gives max volume. Smaller speeds = quieter sounds!
+                float dynamicVolume = Mathf.Clamp01(impactSpeed / 10f);
+                AudioManager.Instance.PlaySound(blockData.impactSound, dynamicVolume);
+            }
+        }
+
+        if (impactSpeed > 1.5f)
+        {
+            float incomingMass = 1f;
+            if (collision.rigidbody != null)
+            {
+                incomingMass = collision.rigidbody.mass;
+            }
+
+            float damageAmount = impactSpeed * incomingMass * fragility;
+            TakeDamage(damageAmount);
+        }
+    }
+
+    public void TakeDamage(float damage)
+    {
+        currentHealth -= damage;
+
+        if (currentHealth <= 0)
+        {
+            Die();
+        }
+        else if (blockData != null && currentHealth <= (blockData.maxHealth * 0.4f) && !isDamaged)
+        {
+            if (blockData.damagedSprite != null)
+            {
+                sr.sprite = blockData.damagedSprite;
+                isDamaged = true;
+            }
+        }
+    }
+
+    private void Die()
+    {
+        if (isDead) return;
+        isDead = true;
+
+        if (GameManager.Instance != null && blockData != null)
+        {
+            // Send the name, false (it's not an enemy), points, position, and color!
+            GameManager.Instance.RegisterScoreHit(blockData.blockName, false, blockData.pointValue, transform.position, Color.white);
+        }
+
+        if (blockData != null && blockData.explosion != null)
+        {
+            GameObject effect = Instantiate(blockData.explosion, transform.position, Quaternion.identity);
+            Destroy(effect, 2f);
+        }
+
+        if (AudioManager.Instance != null && blockData != null && blockData.breakSound != null)
+        {
+            AudioManager.Instance.PlaySound(blockData.breakSound, 0.35f);
+        }
+
+        if (blockData != null && blockData.isTNT)
+        {
+            Explode();
+        }
+
+        gameObject.SetActive(false);
+    }
+
+    private void Explode()
+    {
+        Collider2D[] objectsInRange = Physics2D.OverlapCircleAll(transform.position, blockData.explosionRadius);
+
+        if (CameraShake.Instance != null)
+        {
+            Debug.Log("<color=red>[TNT]</color> Camera shake triggered successfully!");
+            CameraShake.Instance.Shake(0.15f, 0.5f);
+        }
+        else
+        {
+            // THIS WILL TELL YOU IF THE SCRIPT IS MISSING FROM THIS SCENE!
+            Debug.LogError("<color=red>[TNT ERROR]</color> CameraShake component is MISSING from this level's GameManager!");
+        }
+
+
+        foreach (Collider2D obj in objectsInRange)
+        {
+            if (obj.gameObject == this.gameObject) continue; 
+
+            Rigidbody2D rb = obj.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                Vector2 direction = (obj.transform.position - transform.position).normalized;
+                float distance = Vector2.Distance(transform.position, obj.transform.position);
+                float forceMultiplier = 1f - (distance / blockData.explosionRadius);
+
+                rb.AddForce(direction * blockData.explosionForce * forceMultiplier, ForceMode2D.Impulse);
+            }
+
+            Enemy enemy = obj.GetComponent<Enemy>();
+            if (enemy != null)
+            {
+                enemy.SendMessage("TakeDamage", blockData.explosionDamage, SendMessageOptions.DontRequireReceiver);
+            }
+
+            DestructibleBlock otherBlock = obj.GetComponent<DestructibleBlock>();
+            if (otherBlock != null)
+            {
+                otherBlock.TakeDamage(blockData.explosionDamage);
+            }
+        }
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        if (blockData != null && blockData.isTNT)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(transform.position, blockData.explosionRadius);
+        }
+    }
+}
+
+===== Assets\Scripts\Crates and Obstacles\FloatingScore.cs =====
+using UnityEngine;
+using TMPro;
+
+public class FloatingScore : MonoBehaviour
+{
+    public float floatSpeed = 1.0f;
+    public float fadeSpeed = 1.0f;
+    public float maxAbsorbTime = 1.0f; // Stops absorbing if no blocks break near it for 1 second
+
+    private TextMeshPro textMesh;
+    private Color textColor;
+
+    // Tracking variables for Spatial Batching
+    public int currentScoreValue { get; private set; }
+    public bool isAbsorbing { get; private set; } = true;
+    private float absorbTimer = 0f;
+
+    public void Setup(int scoreValue, Color color)
+    {
+        textMesh = GetComponent<TextMeshPro>();
+        if (textMesh != null)
+        {
+            currentScoreValue = scoreValue;
+            textMesh.text = currentScoreValue.ToString();
+            textMesh.color = color;
+            textColor = color;
+            textMesh.sortingOrder = 150;
+        }
+    }
+
+    // --- NEW: Absorbs nearby points and resets its timer! ---
+    public void AddPoints(int extraPoints, Color color)
+    {
+        currentScoreValue += extraPoints;
+        if (textMesh != null)
+        {
+            textMesh.text = currentScoreValue.ToString();
+
+            // If it absorbed a high-value enemy, change the text color to match the enemy!
+            if (extraPoints >= 5000)
+            {
+                textColor = color;
+                textMesh.color = color;
+            }
+        }
+
+        // Reset the timer so it stays alive longer to absorb more!
+        absorbTimer = 0f;
+
+        // Add a satisfying "Pop" visual bounce!
+        transform.localScale = Vector3.one * 1.5f;
+    }
+
+    private void Update()
+    {
+        // Smoothly shrink back to normal size after a Pop
+        transform.localScale = Vector3.Lerp(transform.localScale, Vector3.one, Time.deltaTime * 5f);
+
+        if (isAbsorbing)
+        {
+            absorbTimer += Time.deltaTime;
+            // Float up very slowly while absorbing
+            transform.position += new Vector3(0, (floatSpeed * 0.5f) * Time.deltaTime, 0);
+
+            if (absorbTimer >= maxAbsorbTime)
+            {
+                isAbsorbing = false; // Lock it. It's time to fade out!
+            }
+        }
+        else
+        {
+            // Float up faster and fade away
+            transform.position += new Vector3(0, floatSpeed * Time.deltaTime, 0);
+
+            if (textMesh != null)
+            {
+                textColor.a -= fadeSpeed * Time.deltaTime;
+                textMesh.color = textColor;
+
+                if (textColor.a <= 0f)
+                {
+                    Destroy(gameObject);
+                }
+            }
+        }
+    }
+}
+
+===== Assets\Scripts\Crates and Obstacles\RopeFollow.cs =====
+using UnityEngine;
+
+public class RopeFollow : MonoBehaviour
+{
+    [HideInInspector] public Transform connectedPlank;
+    [HideInInspector] public Vector2 localKnotOffset;
+
+    private Transform balloonParent;
+
+    void Awake()
+    {
+        // Remember our parent balloon
+        balloonParent = transform.parent;
+    }
+
+    void LateUpdate()
+    {
+        // 1. If the balloon is popped, DELETE THE ROPE IMMEDIATELY!
+        if (balloonParent == null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        // 2. CASE A: Plank is ALIVE -> Stretch between Balloon and Plank!
+        if (connectedPlank != null && connectedPlank.gameObject.activeInHierarchy)
+        {
+            Vector3 balloonBottom = balloonParent.position + new Vector3(0, -0.4f, 0);
+            Vector3 plankKnot = connectedPlank.TransformPoint(localKnotOffset);
+
+            transform.position = (balloonBottom + plankKnot) / 2f;
+            Vector3 direction = balloonBottom - plankKnot;
+            transform.up = direction.normalized;
+        }
+        // 3. CASE B: Plank is DESTROYED -> Dangle straight down under the balloon!
+        else
+        {
+            // Hang 1 unit straight down below the balloon as it flies to the sky!
+            Vector3 balloonBottom = balloonParent.position + new Vector3(0, -0.4f, 0);
+            transform.position = balloonBottom + new Vector3(0, -1.0f, 0);
+            transform.rotation = Quaternion.identity;
+        }
+    }
+}
+
+===== Assets\Scripts\Camera\CameraShake.cs =====
+using UnityEngine;
+using Unity.Cinemachine;
+
+public class CameraShake : MonoBehaviour
+{
+    public static CameraShake Instance;
+
+    private CinemachinePositionComposer composer;
+    private float shakeTimer = 0f;
+    private float totalDuration = 0f;
+    private float shakeIntensity = 0f;
+
+    private void Awake()
+    {
+        if (Instance == null) Instance = this;
+        else Destroy(gameObject);
+
+        GameObject camObj = GameObject.Find("CinemachineCamera");
+        if (camObj != null)
+        {
+            composer = camObj.GetComponent<CinemachinePositionComposer>();
+        }
+    }
+
+    public void Shake(float intensity = 0.05f, float duration = 0.3f)
+    {
+        // Pick whichever shake is bigger so small shakes don't override TNT!
+        shakeIntensity = Mathf.Max(shakeIntensity, intensity);
+        totalDuration = Mathf.Max(totalDuration, duration);
+        shakeTimer = totalDuration;
+    }
+
+    private void LateUpdate()
+    {
+        if (shakeTimer > 0 && composer != null)
+        {
+            shakeTimer -= Time.deltaTime;
+
+            float currentPower = shakeIntensity * (shakeTimer / totalDuration);
+            Vector2 randomOffset = Random.insideUnitCircle * currentPower;
+            composer.Composition.ScreenPosition += randomOffset;
+        }
+        else
+        {
+            shakeIntensity = 0f; // Reset when finished
+        }
+    }
+}
+
+===== Assets\Scripts\Camera\Zoom.cs =====
+using UnityEngine;
+using Unity.Cinemachine;
+using UnityEngine.InputSystem; // <-- Required for mouse/touch input
+
+public class Zoom : MonoBehaviour
+{
+    [Header("Manual Zoom Settings")]
+    [Tooltip("Closest you can manually zoom in")]
+    [SerializeField] private float minManualZoom = 14f;
+    [Tooltip("Furthest you can manually zoom out")]
+    [SerializeField] private float maxManualZoom = 21f;
+    [SerializeField] private float scrollSensitivity = 1f;
+    [SerializeField] private float pinchSensitivity = 0.05f;
+
+    [Header("Cinematic Zoom Settings")]
+    [Tooltip("The starting baseline. (Will change when you scroll)")]
+    [SerializeField] private float idleZoom = 21f;
+    [SerializeField] private float maxAimingZoom = 25f;
+    [SerializeField] private float maxFlyingZoom = 32f;
+    [SerializeField] private float zoomSpeed = 6f;
+
+    [Header("Velocity Settings")]
+    [SerializeField] private float minSpeedForZoom = 2f;
+    [SerializeField] private float maxSpeedForZoom = 15f;
+
+    private CinemachineCamera cineCam;
+    private Rigidbody2D rb;
+    private Movement movementScript;
+    private float currentZoom;
+
+    void Start()
+    {
+        rb = GetComponent<Rigidbody2D>();
+        movementScript = GetComponent<Movement>();
+
+        GameObject camObj = GameObject.Find("CinemachineCamera");
+        if (camObj != null)
+        {
+            cineCam = camObj.GetComponent<CinemachineCamera>();
+            currentZoom = idleZoom;
+
+            // Force camera to start at the exact idle zoom
+            var lens = cineCam.Lens;
+            lens.OrthographicSize = idleZoom;
+            cineCam.Lens = lens;
+            if (Camera.main != null) Camera.main.orthographicSize = idleZoom;
+        }
+    }
+
+    void Update()
+    {
+        if (cineCam == null) return;
+        if (Time.timeScale == 0f) return; // Don't zoom if paused!
+
+        if (movementScript != null)
+        {
+            if (!movementScript.enabled) return;
+            if (movementScript.isClone) return;
+        }
+
+        // ====================================================
+        // 1. MANUAL ZOOM INPUT (Only adjusts the baseline 14-21)
+        // ====================================================
+        bool isInteracting = movementScript != null && (movementScript.isDragging || movementScript.isFlying);
+
+        if (!isInteracting)
+        {
+            // --- PC/TRACKPAD SCROLL ---
+            if (Mouse.current != null)
+            {
+                float scroll = Mouse.current.scroll.y.ReadValue();
+                if (scroll != 0)
+                {
+                    // If your scroll outputs 1 and -1, we just multiply it directly by sensitivity!
+                    // If it moves too fast, lower scrollSensitivity in the Inspector.
+                    idleZoom -= scroll * scrollSensitivity;
+
+                    // Clamp it instantly so we can see the exact result in the log
+                    idleZoom = Mathf.Clamp(idleZoom, minManualZoom, maxManualZoom);
+
+                    Debug.Log($"<color=orange>Scrolled:</color> {scroll} | <color=green>New Zoom Target:</color> {idleZoom}");
+                }
+            }
+
+            // --- MOBILE PINCH TO ZOOM ---
+            if (Touchscreen.current != null && Touchscreen.current.touches.Count == 2)
+            {
+                var t0 = Touchscreen.current.touches[0];
+                var t1 = Touchscreen.current.touches[1];
+
+                if (t0.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Moved ||
+                    t1.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Moved)
+                {
+                    Vector2 prevPos0 = t0.position.ReadValue() - t0.delta.ReadValue();
+                    Vector2 prevPos1 = t1.position.ReadValue() - t1.delta.ReadValue();
+
+                    float prevMagnitude = (prevPos0 - prevPos1).magnitude;
+                    float currentMagnitude = (t0.position.ReadValue() - t1.position.ReadValue()).magnitude;
+
+                    idleZoom -= (currentMagnitude - prevMagnitude) * pinchSensitivity;
+                    idleZoom = Mathf.Clamp(idleZoom, minManualZoom, maxManualZoom);
+                }
+            }
+        }
+
+        // ====================================================
+        // 2. CALCULATE CINEMATIC ZOOM
+        // ====================================================
+        float dragZoom = idleZoom;
+        float stretch = 0f;
+
+        if (movementScript != null && movementScript.isDragging)
+        {
+            stretch = movementScript.GetStretchRatio();
+
+            // Make sure aiming zoom is never smaller than our manual zoom!
+            float targetAiming = Mathf.Max(idleZoom, maxAimingZoom);
+            dragZoom = Mathf.Lerp(idleZoom, targetAiming, stretch);
+        }
+
+        float flightZoom = idleZoom;
+        float speed = 0f;
+
+        if (movementScript != null && movementScript.isFlying && rb != null)
+        {
+            speed = rb.linearVelocity.magnitude;
+            float speedPercentage = Mathf.InverseLerp(minSpeedForZoom, maxSpeedForZoom, speed);
+
+            // Make sure flight zoom is never smaller than our manual zoom!
+            float targetFlying = Mathf.Max(idleZoom, maxFlyingZoom);
+            flightZoom = Mathf.Lerp(idleZoom, targetFlying, speedPercentage);
+        }
+
+        // Take the widest zoom requirement
+        float targetZoom = Mathf.Max(dragZoom, flightZoom);
+
+        // ====================================================
+        // 3. APPLY SMOOTH TRANSITION
+        // ====================================================
+        currentZoom = Mathf.Lerp(currentZoom, targetZoom, Time.deltaTime * zoomSpeed);
+
+        var lens = cineCam.Lens;
+        lens.OrthographicSize = currentZoom;
+        cineCam.Lens = lens;
+
+        if (Camera.main != null)
+        {
+            Camera.main.orthographicSize = currentZoom;
+        }
+    }
+}

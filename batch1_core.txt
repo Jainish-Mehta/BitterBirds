@@ -1,0 +1,833 @@
+﻿
+===== Assets\Scripts\GameManager.cs =====
+using UnityEngine;
+using UnityEngine.UI;
+using TMPro;
+using System.Collections.Generic;
+
+public class GameManager : MonoBehaviour
+{
+    public static GameManager Instance;
+
+    [Header("UI Panels")]
+    public CanvasGroup winScreenGroup;
+    public CanvasGroup loseScreenGroup;
+
+    [Header("Score UI")]
+    public TextMeshProUGUI scoreText;
+    public TextMeshProUGUI scoreTag;
+
+    [Header("Star UI System")]
+    public Image starLeft;
+    public Image starCenter;
+    public Image starRight;
+    public Color earnedStarColor = Color.white;
+    public Color unearnedStarColor = new Color(0.3f, 0.3f, 0.3f, 1f);
+
+    [Header("Spatial Batching")]
+    public float scoreBatchRadius = 8f;
+
+    [Header("Bird Bonus")]
+    public int pointsPerUnusedBird = 10000;
+
+    public bool hasBirdLaunched = false;
+    public bool isGameOver = false;
+    public bool isWinScreenVisible = false;
+
+    private int totalPigs = 0;
+    private int currentScore = 0;
+    private int maxLevelScore = 0;
+    public int currentBirdMultiplier = 1;
+
+    private List<FloatingScore> activeScoreTexts = new List<FloatingScore>();
+
+    // --- NEW: SCORE TRACKING FOR THE RECEIPT ---
+    // Tracks: "Object Name (Multiplier x)" -> Total Points Earned
+    private Dictionary<string, int> scoreReceipt = new Dictionary<string, int>();
+    // Tracks: "Object Name (Multiplier x)" -> How many times it was destroyed
+    private Dictionary<string, int> destroyCountReceipt = new Dictionary<string, int>();
+    private int totalEnemiesDestroyed = 0;
+    private int totalObjectsDestroyed = 0;
+
+    private void Awake()
+    {
+        if (Instance == null) Instance = this;
+        else Destroy(gameObject);
+    }
+
+    private void Start()
+    {
+        HideWinScreen();
+        hasBirdLaunched = false;
+        isGameOver = false;
+        isWinScreenVisible = false;
+
+        UpdateScoreDisplay();
+        CalculateLevelMaxScore();
+        UpdateStarUI(0);
+
+        scoreReceipt.Clear();
+        destroyCountReceipt.Clear();
+    }
+
+    public void SetCurrentBirdMultiplier(int multiplier)
+    {
+        currentBirdMultiplier = Mathf.Max(1, multiplier);
+        Debug.Log($"[GameManager] Bird Multiplier set to: {currentBirdMultiplier}x");
+    }
+
+    // --- UPDATED: RECORD THE SCORE RECEIPT ---
+    public void RegisterScoreHit(string objectName, bool isEnemy, int basePoints, Vector3 position, Color textColor)
+    {
+        int finalPoints = basePoints * currentBirdMultiplier;
+
+        // 1. Log it for the Receipt!
+        string receiptKey = $"{objectName} with bird multiplier = {currentBirdMultiplier}";
+
+        if (scoreReceipt.ContainsKey(receiptKey))
+        {
+            scoreReceipt[receiptKey] += finalPoints;
+            destroyCountReceipt[receiptKey]++;
+        }
+        else
+        {
+            scoreReceipt[receiptKey] = finalPoints;
+            destroyCountReceipt[receiptKey] = 1;
+        }
+
+        if (isEnemy) totalEnemiesDestroyed++;
+        else totalObjectsDestroyed++;
+
+        // 2. Add to total score
+        currentScore += finalPoints;
+        UpdateScoreDisplay();
+
+        // 3. Floating Text Logic
+        activeScoreTexts.RemoveAll(item => item == null);
+        FloatingScore nearbyAbsorber = null;
+        foreach (FloatingScore fs in activeScoreTexts)
+        {
+            if (fs.isAbsorbing && Vector2.Distance(fs.transform.position, position) <= scoreBatchRadius)
+            {
+                nearbyAbsorber = fs;
+                break;
+            }
+        }
+
+        if (nearbyAbsorber != null) nearbyAbsorber.AddPoints(finalPoints, textColor);
+        else SpawnNewFloatingText(finalPoints, position, textColor);
+    }
+
+    private void SpawnNewFloatingText(int points, Vector3 position, Color color)
+    {
+        GameObject scorePrefab = Resources.Load<GameObject>("FloatingScorePrefab");
+        if (scorePrefab != null)
+        {
+            GameObject newTextObj = Instantiate(scorePrefab, position, Quaternion.identity);
+            FloatingScore fsScript = newTextObj.GetComponent<FloatingScore>();
+            if (fsScript != null)
+            {
+                fsScript.Setup(points, color);
+                activeScoreTexts.Add(fsScript);
+            }
+        }
+    }
+
+    private void CalculateLevelMaxScore()
+    {
+        maxLevelScore = 0;
+        totalPigs = 0;
+
+        Enemy[] enemies = Object.FindObjectsByType<Enemy>(FindObjectsInactive.Exclude);
+        foreach (Enemy e in enemies)
+        {
+            totalPigs++;
+            if (e.enemyData != null) maxLevelScore += e.enemyData.pointValue;
+        }
+
+        DestructibleBlock[] blocks = Object.FindObjectsByType<DestructibleBlock>(FindObjectsInactive.Exclude);
+        foreach (DestructibleBlock b in blocks)
+        {
+            if (b.blockData != null) maxLevelScore += b.blockData.pointValue;
+        }
+    }
+
+    public void PigDestroyed(string deadEnemyName)
+    {
+        totalPigs--;
+        if (totalPigs <= 0 && !isGameOver)
+        {
+            isGameOver = true;
+            Invoke(nameof(ShowWinScreen), 6f);
+        }
+    }
+
+    // --- UPDATED: PRINTS THE FULL RECEIPT INCLUDING BIRDS AND THRESHOLDS ---
+    private void PrintScoreReceipt(int birdBonusPoints)
+    {
+        Debug.Log("======================================");
+        Debug.Log("          FINAL SCORE RECEIPT         ");
+        Debug.Log("======================================");
+
+        foreach (var item in scoreReceipt)
+        {
+            string key = item.Key;
+            int count = destroyCountReceipt[key];
+            int totalPoints = item.Value;
+
+            int multiplier = int.Parse(key.Substring(key.LastIndexOf("=") + 2));
+            int baseScore = (totalPoints / count) / multiplier;
+
+            Debug.Log($"- {key.Replace(" with", $" destroyed x {count} : {baseScore * count} with")}");
+        }
+
+        Debug.Log("--------------------------------------");
+        Debug.Log($"Total {totalEnemiesDestroyed} enemies and {totalObjectsDestroyed} objects destroyed.");
+
+        // --- NEW: Print the Bird Bonus! ---
+        if (birdBonusPoints > 0)
+        {
+            Debug.Log($"- Unused Bird Bonus: +{birdBonusPoints} points");
+        }
+
+        Debug.Log("--------------------------------------");
+        Debug.Log($"GRAND TOTAL SCORE: {currentScore}");
+
+        // --- NEW: Print the Max Threshold Comparison! ---
+        Debug.Log($"Base Level Maximum (1x Multiplier): {maxLevelScore}");
+        if (currentScore > maxLevelScore)
+        {
+            Debug.Log($"<color=green>You beat the base maximum by {currentScore - maxLevelScore} points!</color>");
+        }
+
+        Debug.Log("======================================");
+    }
+
+    private void ShowWinScreen()
+    {
+        int birdBonusPoints = 0;
+
+        // 1. Calculate and Add Bird Bonus
+        BirdManager bManager = Object.FindAnyObjectByType<BirdManager>();
+        if (bManager != null)
+        {
+            int leftoverBirds = bManager.GetRemainingBirdsCount();
+
+            // Note: If you want to use your unusedBirdMultiplier logic, update the math here!
+            // I am using the standard flat points (10k) for this receipt.
+            birdBonusPoints = leftoverBirds * pointsPerUnusedBird;
+
+            if (birdBonusPoints > 0)
+            {
+                currentScore += birdBonusPoints;
+                UpdateScoreDisplay();
+                SpawnNewFloatingText(birdBonusPoints, Camera.main.transform.position + new Vector3(0, 2, 10), Color.yellow);
+            }
+        }
+
+        // 2. Print the receipt! (Pass the bird bonus to it so it can display it)
+        PrintScoreReceipt(birdBonusPoints);
+
+        // 3. Calculate Stars and Save
+        CalculateFinalStars();
+
+        // 4. Show the UI
+        isWinScreenVisible = true;
+
+        if (winScreenGroup != null)
+        {
+            winScreenGroup.gameObject.SetActive(true);
+            winScreenGroup.alpha = 1f;
+            winScreenGroup.interactable = true;
+            winScreenGroup.blocksRaycasts = true;
+
+            if (AudioManager.Instance != null && AudioManager.Instance.levelWon != null)
+                AudioManager.Instance.PlaySound(AudioManager.Instance.levelWon);
+        }
+    }
+
+    private void CalculateFinalStars()
+    {
+        int starsEarned = 0;
+        if (currentScore >= maxLevelScore * 0.8f) starsEarned = 3;
+        else if (currentScore >= maxLevelScore * 0.5f) starsEarned = 2;
+        else if (currentScore >= maxLevelScore * 0.3f) starsEarned = 1;
+
+        UpdateStarUI(starsEarned);
+
+        string currentLevelName = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+        int oldHighScore = SaveSystem.GetLevelHighScore(currentLevelName);
+
+        if (currentScore > oldHighScore)
+        {
+            if (scoreTag != null)
+            {
+                scoreTag.text = "NEW HIGH SCORE!";
+                scoreTag.color = Color.yellow;
+            }
+        }
+        else
+        {
+            if (scoreTag != null)
+            {
+                scoreTag.text = "SCORE";
+                scoreTag.color = Color.white;
+            }
+        }
+
+        SaveSystem.SaveLevelProgress(currentLevelName, currentScore, starsEarned);
+    }
+
+    private void UpdateStarUI(int starsEarned)
+    {
+        if (starLeft != null) starLeft.color = (starsEarned >= 1) ? earnedStarColor : unearnedStarColor;
+        if (starCenter != null) starCenter.color = (starsEarned >= 2) ? earnedStarColor : unearnedStarColor;
+        if (starRight != null) starRight.color = (starsEarned >= 3) ? earnedStarColor : unearnedStarColor;
+    }
+
+    public int GetTotalPigs() { return totalPigs; }
+
+    private void UpdateScoreDisplay()
+    {
+        if (scoreText != null) scoreText.text = currentScore.ToString();
+    }
+
+    public void ShowLoseScreen()
+    {
+        isGameOver = true;
+        if (loseScreenGroup != null)
+        {
+            loseScreenGroup.gameObject.SetActive(true);
+            loseScreenGroup.alpha = 1f;
+            loseScreenGroup.interactable = true;
+            loseScreenGroup.blocksRaycasts = true;
+
+            if (AudioManager.Instance != null && AudioManager.Instance.levelLost != null)
+                AudioManager.Instance.PlaySound(AudioManager.Instance.levelLost);
+        }
+    }
+
+    private void HideWinScreen()
+    {
+        if (winScreenGroup != null)
+        {
+            winScreenGroup.alpha = 0f;
+            winScreenGroup.interactable = false;
+            winScreenGroup.blocksRaycasts = false;
+        }
+
+        if (loseScreenGroup != null)
+        {
+            loseScreenGroup.alpha = 0f;
+            loseScreenGroup.interactable = false;
+            loseScreenGroup.blocksRaycasts = false;
+        }
+    }
+}
+
+===== Assets\Scripts\SaveSystem.cs =====
+using UnityEngine;
+
+// Notice there is no "MonoBehaviour"! This is a pure static utility class.
+public static class SaveSystem
+{
+    // Call this when the player beats a level
+    public static void SaveLevelProgress(string levelName, int score, int stars)
+    {
+        // 1. Check the previous high score. Only overwrite if the new score is HIGHER!
+        int currentHighScore = GetLevelHighScore(levelName);
+        if (score > currentHighScore)
+        {
+            PlayerPrefs.SetInt(levelName + "_HighScore", score);
+            Debug.Log($"[SaveSystem] New High Score for {levelName}: {score}!");
+        }
+
+        // 2. Check the previous stars. Only overwrite if they earned MORE stars!
+        int currentStars = GetLevelStars(levelName);
+        if (stars > currentStars)
+        {
+            PlayerPrefs.SetInt(levelName + "_Stars", stars);
+            Debug.Log($"[SaveSystem] New Star Record for {levelName}: {stars}!");
+        }
+
+        // Force Unity to write the data to the hard drive immediately
+        PlayerPrefs.Save();
+    }
+
+    // Call this to get the High Score (Returns 0 if they haven't played yet)
+    public static int GetLevelHighScore(string levelName)
+    {
+        return PlayerPrefs.GetInt(levelName + "_HighScore", 0);
+    }
+
+    // Call this to get the Stars (Returns 0 if they haven't played yet)
+    public static int GetLevelStars(string levelName)
+    {
+        return PlayerPrefs.GetInt(levelName + "_Stars", 0);
+    }
+}
+
+===== Assets\Scripts\Scene\Scene_Manager.cs =====
+using UnityEngine;
+using UnityEngine.UI; // <-- REQUIRED for changing Image sprites!
+using UnityEngine.SceneManagement;
+using System.Text.RegularExpressions;
+
+public class Scene_Manager : MonoBehaviour
+{
+    private string mainMenuName = "BitterBirds";
+    private bool isPaused = false;
+    private CanvasGroup pauseCanvasGroup;
+
+    [Header("Pause Button UI")]
+    public Image pauseButtonImage; // Drag your corner Pause Button's Image component here!
+    public Sprite pauseIcon;       // The "||" icon
+    public Sprite playIcon;        // The "Play" icon
+
+    private void Start()
+    {
+        GameObject panelObj = GameObject.Find("PausePanel");
+        if (panelObj != null)
+        {
+            pauseCanvasGroup = panelObj.GetComponent<CanvasGroup>();
+            HidePausePanel();
+        }
+
+        // Make sure the button starts with the Pause icon
+        if (pauseButtonImage != null && pauseIcon != null)
+        {
+            pauseButtonImage.sprite = pauseIcon;
+        }
+    }
+
+    public void TogglePause()
+    {
+        if (isPaused)
+        {
+            isPaused = false;
+            Time.timeScale = 1f;
+            HidePausePanel();
+
+            // Swap icon back to Pause!
+            if (pauseButtonImage != null && pauseIcon != null)
+                pauseButtonImage.sprite = pauseIcon;
+        }
+        else
+        {
+            isPaused = true;
+            Time.timeScale = 0f;
+            ShowPausePanel();
+
+            // Swap icon to Play!
+            if (pauseButtonImage != null && playIcon != null)
+                pauseButtonImage.sprite = playIcon;
+        }
+    }
+
+    private void ShowPausePanel()
+    {
+        if (pauseCanvasGroup != null)
+        {
+            pauseCanvasGroup.alpha = 1f;
+            pauseCanvasGroup.interactable = true;
+            pauseCanvasGroup.blocksRaycasts = true;
+        }
+    }
+
+    private void HidePausePanel()
+    {
+        if (pauseCanvasGroup != null)
+        {
+            pauseCanvasGroup.alpha = 0f;
+            pauseCanvasGroup.interactable = false;
+            pauseCanvasGroup.blocksRaycasts = false;
+        }
+    }
+
+    // --- SCENE LOADING LOGIC ---
+    public void StartGame()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene("SelectLevelMap");
+    }
+
+    public void ReloadCurrentLevel()
+    {
+        Time.timeScale = 1f;
+        string currentSceneName = SceneManager.GetActiveScene().name;
+        SceneManager.LoadScene(currentSceneName);
+    }
+
+    public void LoadNextLevel()
+    {
+        Time.timeScale = 1f;
+        string currentSceneName = SceneManager.GetActiveScene().name;
+        string numberString = Regex.Match(currentSceneName, @"\d+").Value;
+
+        if (!string.IsNullOrEmpty(numberString) && int.TryParse(numberString, out int currentNumber))
+        {
+            int nextNumber = currentNumber + 1;
+            string nextLevelName = "Level" + nextNumber.ToString();
+
+            if (Application.CanStreamedLevelBeLoaded(nextLevelName))
+                SceneManager.LoadScene(nextLevelName);
+            else
+                SceneManager.LoadScene("CommingSoon");
+        }
+        else
+        {
+            SceneManager.LoadScene("CommingSoon");
+        }
+    }
+
+    public void GoToMainMenu()
+    {
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(mainMenuName);
+    }
+}
+
+===== Assets\Scripts\UI\GlobalUI.cs =====
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+public class GlobalUI : MonoBehaviour
+{
+    private static GlobalUI instance;
+    private Canvas globalCanvas;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    public static void AutoSpawn()
+    {
+        GameObject prefab = Resources.Load<GameObject>("GlobalUI");
+        if (prefab != null)
+        {
+            Instantiate(prefab);
+        }
+        else
+        {
+            Debug.LogWarning("Could not find a prefab named 'GlobalUI' in a Resources folder!");
+        }
+    }
+
+    private void Awake()
+    {
+        if (instance == null)
+        {
+            instance = this;
+            DontDestroyOnLoad(gameObject);
+
+            globalCanvas = GetComponent<Canvas>();
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        if (globalCanvas != null)
+        {
+            string currentScene = scene.name;
+            // Only show the UI if the scene is an actual gameplay level (e.g. "Level1", "Level2")
+            // Make sure it hides on "MainMenu" and "LevelSelect"!
+
+            if (currentScene.StartsWith("Level"))
+            {
+                globalCanvas.enabled = true; // Show the Pause/Restart buttons!
+            }
+            else
+            {
+                globalCanvas.enabled = false; // Hide them!
+            }
+        }
+    }
+
+    private void OnDestroy()
+    {
+        SceneManager.sceneLoaded -= OnSceneLoaded;
+    }
+}
+
+===== Assets\Scripts\LevelMap\LevelButton.cs =====
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.SceneManagement;
+using TMPro;
+
+public class LevelButton : MonoBehaviour
+{
+    [Header("Level Info")]
+    public int levelNumber = 1;
+
+    [Header("UI References")]
+    public TextMeshProUGUI levelText;
+    public GameObject lockIcon;
+    public GameObject starContainer;
+
+    public Image starLeft;
+    public Image starCenter;
+    public Image starRight;
+
+    [Header("Star Colors")]
+    public Color earnedStarColor = Color.white;
+    public Color unearnedStarColor = new Color(0.2f, 0.2f, 0.2f, 1f);
+
+    private Button button;
+
+    private void Start()
+    {
+        button = GetComponent<Button>();
+
+        if (levelText != null) levelText.text = levelNumber.ToString();
+
+        bool isUnlocked = true;
+
+        if (levelNumber > 1)
+        {
+            string previousLevelName = "Level" + (levelNumber - 1);
+            int previousScore = SaveSystem.GetLevelHighScore(previousLevelName);
+
+            if (previousScore <= 0)
+                isUnlocked = false;
+        }
+
+        if (isUnlocked)
+        {
+            if (lockIcon != null) lockIcon.SetActive(false);
+            if (starContainer != null) starContainer.SetActive(true);
+            button.interactable = true;
+
+            string thisLevelName = "Level" + levelNumber;
+            int starsEarned = SaveSystem.GetLevelStars(thisLevelName);
+
+            // --- THE FIX: Fill them strictly from left to right based on the number! ---
+            if (starLeft != null) starLeft.color = (starsEarned >= 1) ? earnedStarColor : unearnedStarColor;
+            if (starCenter != null) starCenter.color = (starsEarned >= 2) ? earnedStarColor : unearnedStarColor;
+            if (starRight != null) starRight.color = (starsEarned >= 3) ? earnedStarColor : unearnedStarColor;
+        }
+        else
+        {
+            if (lockIcon != null) lockIcon.SetActive(true);
+            if (starContainer != null) starContainer.SetActive(false);
+            button.interactable = false;
+        }
+    }
+
+    public void ClickLoadLevel()
+    {
+        string levelName = "Level" + levelNumber;
+        SceneManager.LoadScene(levelName);
+    }
+}
+
+===== Assets\Scripts\Sound\AudioManager.cs =====
+using System.Collections.Generic;
+using UnityEngine;
+
+public class AudioManager : MonoBehaviour
+{
+    public static AudioManager Instance;
+
+    [Header("Audio Sources (The Speakers)")]
+    public AudioSource soundEffectsSpeaker;
+    public AudioSource birdSpeaker;
+    public AudioSource musicSpeaker;
+    public AudioSource flightSpeaker;
+
+    [Header("Music")]
+    public AudioClip themeSong;
+
+    [Header("Bird Sounds")]
+    public AudioClip birdReady;
+    public AudioClip stretch;
+    public AudioClip snap;
+    public AudioClip birdYell;
+    public AudioClip flightWind;
+
+    [Header("Level Sounds")]
+    public AudioClip levelWon;
+    public AudioClip levelLost;
+
+    private Dictionary<AudioClip, float> soundCooldownMemory = new Dictionary<AudioClip, float>();
+    private float soundCooldownTime = 0.05f;
+    private void Awake()
+    {
+        if (Instance == null)
+        {
+            Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
+        else
+        {
+            Destroy(gameObject);
+        }
+    }
+
+    private void Start()
+    {
+        // Start the background music!
+        if (themeSong != null && musicSpeaker != null)
+        {
+            musicSpeaker.clip = themeSong;
+            musicSpeaker.loop = true;
+            musicSpeaker.volume = 0.5f;
+            musicSpeaker.Play();
+        }
+    }
+
+    // =====================================
+    // METHODS TO PLAY SPECIFIC SOUNDS
+    // =====================================
+
+    public void PlaySound(AudioClip clip, float volume = 1f)
+    {
+        if (clip == null || soundEffectsSpeaker == null) return;
+
+        // --- FIX 1: THE COOLDOWN SYSTEM ---
+        // Check if we have played this exact sound recently
+        if (soundCooldownMemory.TryGetValue(clip, out float lastTimePlayed))
+        {
+            // If it hasn't been 50 milliseconds yet, IGNORE THIS SOUND to prevent audio clipping!
+            if (Time.time - lastTimePlayed < soundCooldownTime)
+            {
+                return;
+            }
+        }
+
+        // Record the exact time we played this sound
+        soundCooldownMemory[clip] = Time.time;
+
+        // --- FIX 2: PITCH RANDOMIZATION ---
+        // Slightly change the pitch so multiple blocks breaking sounds organic, not robotic
+        soundEffectsSpeaker.pitch = Random.Range(0.85f, 1.15f);
+
+        // Play the sound!
+        soundEffectsSpeaker.PlayOneShot(clip, volume);
+    }
+
+    public void PlayBirdSound(AudioClip clip)
+    {
+        if (clip != null && birdSpeaker != null)
+        {
+            // Reset pitch to normal for bird sounds so they don't sound weird
+            birdSpeaker.pitch = 1f;
+            birdSpeaker.PlayOneShot(clip);
+        }
+    }
+
+    public void PlayStretch()
+    {
+        if (stretch != null && birdSpeaker != null && !birdSpeaker.isPlaying)
+        {
+            birdSpeaker.clip = stretch;
+            birdSpeaker.Play();
+        }
+    }
+
+    public void StopStretch()
+    {
+        if (birdSpeaker != null && birdSpeaker.clip == stretch)
+        {
+            birdSpeaker.Stop();
+        }
+    }
+
+    public void UpdateFlightWind(float birdSpeed)
+    {
+        if (flightWind == null || flightSpeaker == null) return;
+
+        if (birdSpeed > 10f)
+        {
+            if (!flightSpeaker.isPlaying)
+            {
+                flightSpeaker.clip = flightWind;
+                flightSpeaker.loop = true;
+                flightSpeaker.Play();
+            }
+
+            // The faster the bird goes, the louder the wind gets! (Max volume at speed 20)
+            flightSpeaker.volume = Mathf.Clamp01(birdSpeed / 30f);
+        }
+        else
+        {
+            // If the bird slows down or stops, fade the wind out
+            flightSpeaker.Stop();
+        }
+    }
+}
+
+===== Assets\Scripts\GlobalWindManager.cs =====
+using UnityEngine;
+using System.Collections.Generic;
+
+public class GlobalWindManager : MonoBehaviour
+{
+    public static GlobalWindManager Instance;
+
+    [Header("Horizontal Wind Swings (Left <-> Right)")]
+    [Tooltip("Maximum force when blowing at peak gust")]
+    public float maxHorizontalWind = 2.5f;
+    [Tooltip("How fast the wind swings from Left to Right")]
+    public float swingSpeed = 0.3f;
+
+    [Header("Vertical Turbulence (Up / Down Drafts)")]
+    [Tooltip("Gentle updrafts and downdrafts")]
+    public float maxVerticalTurbulence = 0.8f;
+    public float turbulenceSpeed = 0.5f;
+
+    private Vector2 currentWindVector;
+    private List<Rigidbody2D> floatingObjects = new List<Rigidbody2D>();
+
+    private void Awake()
+    {
+        if (Instance == null) Instance = this;
+        else Destroy(gameObject);
+    }
+
+    private void Start()
+    {
+        FindAllWindReceivers();
+    }
+
+    public void FindAllWindReceivers()
+    {
+        floatingObjects.Clear();
+        Rigidbody2D[] allBodies = Object.FindObjectsByType<Rigidbody2D>(FindObjectsInactive.Exclude);
+        foreach (Rigidbody2D rb in allBodies)
+        {
+            if (rb.gravityScale < 0) floatingObjects.Add(rb);
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        // ==============================================================
+        // 1. MULTI-DIRECTIONAL PERLIN WIND SWINGS
+        // ==============================================================
+        // Subtracting 0.5f makes the math swing naturally from NEGATIVE (Left) to POSITIVE (Right)!
+        float horizontalNoise = (Mathf.PerlinNoise(Time.time * swingSpeed, 0f) - 0.5f) * 2f;
+        float windX = horizontalNoise * maxHorizontalWind;
+
+        // Vertical turbulence (natural air pockets)
+        float verticalNoise = (Mathf.PerlinNoise(0f, Time.time * turbulenceSpeed) - 0.5f) * 2f;
+        float windY = verticalNoise * maxVerticalTurbulence;
+
+        currentWindVector = new Vector2(windX, windY);
+
+        // 2. CLEAN UP & APPLY TO ALL FLOATING OBJECTS
+        floatingObjects.RemoveAll(item => item == null);
+
+        foreach (Rigidbody2D rb in floatingObjects)
+        {
+            if (rb.bodyType == RigidbodyType2D.Dynamic)
+            {
+                rb.AddForce(currentWindVector, ForceMode2D.Force);
+            }
+        }
+    }
+
+    public Vector2 GetCurrentWind() => currentWindVector;
+}

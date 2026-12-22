@@ -1,0 +1,1093 @@
+﻿
+===== Assets\Scripts\Bird\Abilities\ShockWaveEffect.cs =====
+using UnityEngine;
+
+public class ShockwaveEffect : MonoBehaviour
+{
+    public float maxScale = 5f;
+    public float expandSpeed = 15f;
+    public float fadeSpeed = 5f;
+
+    private SpriteRenderer sr;
+    private Color currentColor;
+
+    void Start()
+    {
+        sr = GetComponent<SpriteRenderer>();
+        if (sr != null)
+        {
+            currentColor = sr.color;
+        }
+
+        // Start tiny
+        transform.localScale = new Vector3(0.5f, 0.5f, 1f);
+
+        // Destroy after 1 second
+        Destroy(gameObject, 1f);
+    }
+
+    void Update()
+    {
+        // 1. Expand the scale rapidly
+        transform.localScale = Vector3.Lerp(transform.localScale, new Vector3(maxScale, maxScale, 1f), Time.deltaTime * expandSpeed);
+
+        // 2. Move slightly forward in the direction it was spawned
+        transform.Translate(Vector3.right * Time.deltaTime * 5f, Space.Self);
+
+        // 3. Smoothly fade the alpha to 0
+        if (sr != null)
+        {
+            currentColor.a = Mathf.Lerp(currentColor.a, 0f, Time.deltaTime * fadeSpeed);
+            sr.color = currentColor;
+        }
+    }
+}
+
+===== Assets\Scripts\Bird\BirdSOs\BirdData.cs =====
+using UnityEngine;
+
+public enum BirdAbility
+{
+    None,
+    SonicBoom,
+    StraightDash,
+    TNTDelivery,
+    Split,
+    HeavyFall
+}
+
+[CreateAssetMenu(fileName = "New Bird Data", menuName = "BitterBirds/Bird Data")]
+public class BirdData : ScriptableObject
+{
+    [Header("Bird Info")]
+    public string birdName = "Red Bird";
+    [TextArea(2, 4)] public string description = "The standard bird.";
+
+    [Header("Visuals & Animations")]
+    public Sprite birdSprite;
+    public RuntimeAnimatorController animatorController;
+
+
+    [Header("Scoring")]
+    [Tooltip("Every block this bird breaks is multiplied by this number!")]
+    public int scoreMultiplier = 1;
+
+    [Header("Special Ability")]
+    public BirdAbility ability = BirdAbility.None;
+
+    [Tooltip("Used for Sonic Boom force, or Dash Speed, or Fall Speed")]
+    public float abilityPower = 20f;
+
+    [Tooltip("Used for Sonic Boom radius")]
+    public float abilityRadius = 3f;
+
+    [Tooltip("Drag your Sonic Boom prefab here for the Sonic Boom ability!")]
+    public GameObject shockwavePrefab;
+
+
+    [Tooltip("Drag your TNT prefab here for the TNT Delivery ability!")]
+    public GameObject tntPrefab;
+}
+
+===== Assets\Scripts\Bird\BirdAbilities.cs =====
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody2D))]
+[RequireComponent(typeof(Collider2D))]
+public class BirdAbilities : MonoBehaviour
+{
+    private BirdData birdData;
+    private Rigidbody2D rb;
+    private Collider2D birdCollider;
+    private Movement movementScript;
+
+    public bool hasUsedAbility = false;
+    private bool isHeavyFalling = false; 
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody2D>();
+        birdCollider = GetComponent<Collider2D>();
+        movementScript = GetComponent<Movement>();
+    }
+
+    public void Initialize(BirdData data)
+    {
+        birdData = data;
+        hasUsedAbility = false; // Reset just in case
+    }
+
+    public void TriggerAbility()
+    {
+        if (birdData == null || birdData.ability == BirdAbility.None || hasUsedAbility) return;
+
+        hasUsedAbility = true; // Lock it so it only happens once!
+
+        // Play the unique ability sound if assigned!
+        if (AudioManager.Instance != null)
+        {
+            AudioManager.Instance.PlayBirdSound(AudioManager.Instance.snap);
+        }
+
+        switch (birdData.ability)
+        {
+            case BirdAbility.SonicBoom: TriggerSonicBoom(); break;
+            case BirdAbility.StraightDash: TriggerStraightDash(); break;
+            case BirdAbility.TNTDelivery: TriggerTNTDelivery(); break;
+            case BirdAbility.Split: TriggerSplit(); break;
+            case BirdAbility.HeavyFall: TriggerHeavyFall(); break;
+        }
+    }
+
+    private void TriggerSonicBoom()
+    {
+        Debug.Log("<color=yellow>[SONIC BOOM]</color> Ability triggered!");
+
+        if (CameraShake.Instance != null)
+        {
+            CameraShake.Instance.Shake(0.05f, 0.25f);
+        }
+
+        if (birdData.shockwavePrefab != null)
+        {
+            GameObject shockwave = Instantiate(birdData.shockwavePrefab, transform.position, transform.rotation);
+            Vector3 fixedPos = shockwave.transform.position;
+            fixedPos.z = -5f;
+            shockwave.transform.position = fixedPos;
+        }
+
+
+        Collider2D[] objectsInRange = Physics2D.OverlapCircleAll(transform.position, birdData.abilityRadius);
+        Vector2 birdMovementDir = rb.linearVelocity.normalized;
+        int blocksHit = 0;
+
+        foreach (Collider2D obj in objectsInRange)
+        {
+            if (obj.gameObject == this.gameObject) continue;
+
+            Rigidbody2D objRb = obj.GetComponent<Rigidbody2D>();
+
+            // --- THE FIX: We removed the check for Dynamic bodies because sleeping bodies might fail it! ---
+            if (objRb != null)
+            {
+                // Force the block to wake up before we try to push it!
+                objRb.WakeUp();
+
+                Vector2 dirToObject = (obj.transform.position - transform.position).normalized;
+
+                // Only blast things roughly in front of the bird
+                if (Vector2.Dot(birdMovementDir, dirToObject) > -0.5f)
+                {
+                    dirToObject.y += 0.8f;
+                    dirToObject = dirToObject.normalized;
+
+                    float distance = Vector2.Distance(transform.position, obj.transform.position);
+                    float force = 1f - (distance / birdData.abilityRadius);
+
+                    objRb.AddForce(dirToObject * (birdData.abilityPower * 25f) * force, ForceMode2D.Impulse);
+                    blocksHit++;
+                }
+            }
+        }
+
+        Debug.Log($"<color=cyan>[SONIC BOOM]</color> Blasted {blocksHit} objects with massive force!");
+    }
+
+    private void TriggerStraightDash()
+    {
+        rb.gravityScale = 0f;
+        Vector2 currentDir = rb.linearVelocity.normalized;
+        rb.linearVelocity = currentDir * birdData.abilityPower;
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayBirdSound(AudioManager.Instance.birdYell);
+    }
+
+    private void TriggerTNTDelivery()
+    {
+        if (birdData.tntPrefab != null)
+        {
+            Vector3 dropPos = transform.position + new Vector3(0, -0.8f, 0);
+            GameObject tnt = Instantiate(birdData.tntPrefab, dropPos, Quaternion.identity);
+
+            Collider2D tntCol = tnt.GetComponent<Collider2D>();
+            if (birdCollider != null && tntCol != null)
+            {
+                Physics2D.IgnoreCollision(birdCollider, tntCol);
+            }
+
+            Rigidbody2D tntRb = tnt.GetComponent<Rigidbody2D>();
+            if (tntRb != null) tntRb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.8f, 0f);
+
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 8f);
+
+            if (CameraShake.Instance != null)
+            {
+                CameraShake.Instance.Shake(0.04f, 0.15f); // Quick crisp jolt!
+            }
+        }
+    }
+
+    private void TriggerSplit()
+    {
+        rb.linearVelocity *= 1.3f;
+        SpawnSplitClone(1);
+        SpawnSplitClone(-1);
+        SpawnSplitClone(2);
+        SpawnSplitClone(-2);
+
+        if (AudioManager.Instance != null)
+            AudioManager.Instance.PlayBirdSound(AudioManager.Instance.birdYell);
+    }
+
+    private void SpawnSplitClone(int directionMultiplier)
+    {
+        Vector3 offset = new Vector3(0, directionMultiplier * 0.8f, 0);
+        GameObject clone = Instantiate(this.gameObject, transform.position + offset, transform.rotation);
+
+        // Setup Movement for clone
+        Movement cloneScript = clone.GetComponent<Movement>();
+        cloneScript.isClone = true;
+        cloneScript.isFlying = true;
+        cloneScript.enabled = true;
+
+        // Setup Abilities for clone so it can't split again!
+        BirdAbilities cloneAbilities = clone.GetComponent<BirdAbilities>();
+        if (cloneAbilities != null) cloneAbilities.hasUsedAbility = true;
+
+        Rigidbody2D cloneRb = clone.GetComponent<Rigidbody2D>();
+        cloneRb.bodyType = RigidbodyType2D.Dynamic;
+
+        // Grab the default gravity safely from the movement script
+        cloneRb.gravityScale = movementScript.DefaultGravity;
+
+        Vector2 newVelocity = rb.linearVelocity;
+        newVelocity.y += directionMultiplier * 6f;
+        cloneRb.linearVelocity = newVelocity;
+
+        Collider2D cloneCol = clone.GetComponent<Collider2D>();
+        if (birdCollider != null && cloneCol != null)
+        {
+            Physics2D.IgnoreCollision(birdCollider, cloneCol);
+        }
+    }
+
+    private void TriggerHeavyFall()
+    {
+        isHeavyFalling = true; // Arm the ground pound!
+        rb.linearVelocity = new Vector2(0f, -birdData.abilityPower);
+        rb.gravityScale = movementScript.DefaultGravity * 3f;
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        // When the meteor dive hits ANY object or ground... SHAKE THE EARTH!
+        if (isHeavyFalling)
+        {
+            isHeavyFalling = false; // Disarm
+
+            if (CameraShake.Instance != null)
+            {
+                CameraShake.Instance.Shake(0.12f, 0.35f); // Thunderous slam shake!
+            }
+        }
+    }
+
+    // ==========================================
+    // DEBUG TOOLS
+    // ==========================================
+    private void OnDrawGizmosSelected()
+    {
+        // Draw a red wire sphere in the Scene View to show the exact size of the Sonic Boom blast!
+        if (birdData != null && birdData.ability == BirdAbility.SonicBoom)
+        {
+            Gizmos.color = Color.red;
+            Gizmos.DrawWireSphere(transform.position, birdData.abilityRadius);
+        }
+    }
+}
+
+===== Assets\Scripts\Bird\BirdManager.cs =====
+using UnityEngine;
+using Unity.Cinemachine;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine.InputSystem;
+using UnityEngine.EventSystems;
+
+public class BirdManager : MonoBehaviour
+{
+    [Header("Level Settings")]
+    public GameObject masterBirdPrefab;
+    public BirdData[] birdsForThisLevel;
+
+    [Header("Waiting Line Setup")]
+    [Tooltip("Drop your Wait Anchor(s) here. Birds will automatically line up BEHIND them!")]
+    public Transform[] waitPositions;
+    [Tooltip("How far apart should the birds stand in the waiting line?")]
+    public float spacingDistance = 1.5f;
+
+    public Transform slingshotCenter;
+    private CinemachineCamera cineCam;
+
+    private List<GameObject> activeBirds = new List<GameObject>();
+    private int currentBirdIndex = 0;
+    private int usedBirdsCount = 0;
+    private GameObject currentActiveBird;
+
+    private void Awake()
+    {
+        if (slingshotCenter == null)
+        {
+            GameObject centerObj = GameObject.Find("Center");
+            if (centerObj != null) slingshotCenter = centerObj.transform;
+        }
+
+        GameObject camObj = GameObject.Find("CinemachineCamera");
+        if (camObj != null) cineCam = camObj.GetComponent<CinemachineCamera>();
+    }
+
+    private void Start()
+    {
+        if (slingshotCenter == null || masterBirdPrefab == null) return;
+        if (waitPositions == null || waitPositions.Length == 0)
+        {
+            Debug.LogError("BirdManager: You must assign at least ONE Wait Position!");
+            return;
+        }
+
+        for (int i = 0; i < birdsForThisLevel.Length; i++)
+        {
+            if (birdsForThisLevel[i] != null)
+            {
+                GameObject newBird = Instantiate(masterBirdPrefab);
+
+                Movement moveScript = newBird.GetComponent<Movement>();
+                if (moveScript != null)
+                {
+                    moveScript.InitializeBird(birdsForThisLevel[i]);
+                    moveScript.enabled = false;
+                }
+
+                activeBirds.Add(newBird);
+            }
+        }
+
+        UpdateWaitingLinePositions();
+        LoadNextBird();
+    }
+
+    private void Update()
+    {
+        if (Time.timeScale == 0f) return;
+        if (GameManager.Instance != null && GameManager.Instance.isGameOver) return;
+        if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+
+        if (Pointer.current != null && Pointer.current.press.wasPressedThisFrame)
+        {
+            if (currentActiveBird != null)
+            {
+                Movement currentMove = currentActiveBird.GetComponent<Movement>();
+                if (currentMove != null && (currentMove.isFlying || currentMove.isDragging)) return;
+            }
+
+            Vector2 screenPos = Pointer.current.position.ReadValue();
+            Vector3 worldPos = Camera.main.ScreenToWorldPoint(new Vector3(screenPos.x, screenPos.y, -Camera.main.transform.position.z));
+
+            RaycastHit2D hit = Physics2D.Raycast(worldPos, Vector2.zero);
+
+            if (hit.collider != null)
+            {
+                GameObject clickedObj = hit.collider.gameObject;
+
+                int clickedIndex = activeBirds.IndexOf(clickedObj);
+                int activeIndex = currentBirdIndex - 1;
+
+                if (clickedIndex != -1 && clickedIndex != activeIndex && clickedIndex >= activeIndex)
+                {
+                    SwapBirds(activeIndex, clickedIndex);
+                }
+            }
+        }
+    }
+
+    private void SwapBirds(int activeIndex, int clickedIndex)
+    {
+        GameObject oldActive = activeBirds[activeIndex];
+        GameObject newActive = activeBirds[clickedIndex];
+
+        activeBirds[activeIndex] = newActive;
+        activeBirds[clickedIndex] = oldActive;
+
+        newActive.transform.position = slingshotCenter.position;
+        UpdateWaitingLinePositions();
+
+        oldActive.GetComponent<Movement>().enabled = false;
+        newActive.GetComponent<Movement>().enabled = true;
+
+        currentActiveBird = newActive;
+
+        // --- THE FIX: SEND THE MULTIPLIER ON SWAP! ---
+        if (GameManager.Instance != null)
+        {
+            BirdData data = currentActiveBird.GetComponent<Movement>().birdData;
+            if (data != null) GameManager.Instance.SetCurrentBirdMultiplier(data.scoreMultiplier);
+        }
+
+        if (cineCam != null) cineCam.Follow = currentActiveBird.transform;
+
+        if (AudioManager.Instance != null) AudioManager.Instance.PlayBirdSound(AudioManager.Instance.snap);
+    }
+
+    public void LoadNextBird()
+    {
+        if (currentBirdIndex >= activeBirds.Count)
+        {
+            StartCoroutine(CheckForGameOver());
+            return;
+        }
+
+        currentActiveBird = activeBirds[currentBirdIndex];
+        currentActiveBird.transform.position = slingshotCenter.position;
+
+        Movement moveScript = currentActiveBird.GetComponent<Movement>();
+        if (moveScript != null) moveScript.enabled = true;
+
+        // --- THE FIX: SEND THE MULTIPLIER ON LOAD! ---
+        if (GameManager.Instance != null)
+        {
+            BirdData data = currentActiveBird.GetComponent<Movement>().birdData;
+            if (data != null) GameManager.Instance.SetCurrentBirdMultiplier(data.scoreMultiplier);
+        }
+
+        if (cineCam != null) cineCam.Follow = currentActiveBird.transform;
+
+        currentBirdIndex++;
+
+        UpdateWaitingLinePositions();
+    }
+
+    private void UpdateWaitingLinePositions()
+    {
+        for (int i = currentBirdIndex; i < activeBirds.Count; i++)
+        {
+            GameObject waitingBird = activeBirds[i];
+            int placeInLine = i - currentBirdIndex;
+            int anchorIndex = Mathf.Min(placeInLine, waitPositions.Length - 1);
+            Transform currentAnchor = waitPositions[anchorIndex];
+
+            if (currentAnchor != null)
+            {
+                int offsetMultiplier = Mathf.Max(0, placeInLine - anchorIndex);
+                Vector3 newPos = currentAnchor.position + new Vector3(-spacingDistance * offsetMultiplier, 0, 0);
+                waitingBird.transform.position = newPos;
+            }
+        }
+    }
+
+    public void BirdFinishedTurn()
+    {
+        if (currentActiveBird != null) Destroy(currentActiveBird);
+        LoadNextBird();
+    }
+
+    public void RecordBirdLaunch()
+    {
+        usedBirdsCount++;
+    }
+
+    public int GetRemainingBirdsCount()
+    {
+        int remaining = activeBirds.Count - usedBirdsCount;
+        return Mathf.Max(0, remaining);
+    }
+
+    private IEnumerator CheckForGameOver()
+    {
+        yield return new WaitForSeconds(4f);
+
+        if (GameManager.Instance != null && GameManager.Instance.GetTotalPigs() > 0)
+        {
+            if (!GameManager.Instance.isGameOver)
+            {
+                Debug.Log("OUT OF BIRDS! LEVEL FAILED.");
+                GameManager.Instance.ShowLoseScreen();
+            }
+        }
+    }
+}
+
+===== Assets\Scripts\Bird\BirdTrail.cs =====
+using UnityEngine;
+using System.Collections.Generic;
+
+[RequireComponent(typeof(Movement))]
+public class BirdTrail : MonoBehaviour
+{
+    [Header("Trail Settings")]
+    [Tooltip("Drag your DottedTrajectory Prefab here!")]
+    public GameObject dotPrefab;
+
+    [Tooltip("How much distance should the bird travel before dropping another dot?")]
+    public float distanceBetweenDots = 0.5f;
+
+    private Movement movementScript;
+    private Transform slingshotCenter;
+    private Vector2 lastDotPosition;
+
+    private bool wasFlying = false;
+    private bool hasPassedCenter = false;
+
+    // STATIC: This list is shared across ALL birds! 
+    // It remembers the dots from the previous bird so we can clean them up.
+    private static List<GameObject> previousTrailDots = new List<GameObject>();
+
+    private void Awake()
+    {
+        movementScript = GetComponent<Movement>();
+
+        GameObject centerObj = GameObject.Find("Center");
+        if (centerObj != null)
+        {
+            slingshotCenter = centerObj.transform;
+        }
+    }
+
+    private void Update()
+    {
+        // 1. Detect the EXACT frame the bird launches
+        if (movementScript.isFlying && !wasFlying)
+        {
+            wasFlying = true;
+            hasPassedCenter = false;
+
+            // Clear the old trail from the previous bird!
+            ClearPreviousTrail();
+        }
+
+        if (movementScript.isFlying)
+        {
+            // --- THE FIX: WAIT UNTIL THE BIRD PASSES THE SLINGSHOT CENTER ---
+            if (!hasPassedCenter && slingshotCenter != null)
+            {
+                // If the bird's X position has passed the Slingshot's X position...
+                if (transform.position.x >= slingshotCenter.position.x)
+                {
+                    hasPassedCenter = true; // We crossed the line!
+                    lastDotPosition = transform.position;
+                    DropDot(); // Drop the very first dot right as it leaves the slingshot!
+                }
+            }
+            else if (hasPassedCenter)
+            {
+                if (Vector2.Distance(transform.position, lastDotPosition) >= distanceBetweenDots)
+                {
+                    DropDot();
+                }
+            }
+        }
+    }
+
+    private void DropDot()
+    {
+        if (dotPrefab != null)
+        {
+            // Spawn the dot at the bird's current position
+            GameObject newDot = Instantiate(dotPrefab, transform.position, Quaternion.identity);
+
+            // Push it slightly to the background so it doesn't draw over the bird
+            Vector3 fixedPos = newDot.transform.position;
+            fixedPos.z = 1f;
+            newDot.transform.position = fixedPos;
+
+            // Add it to the shared list so the next bird knows to delete it!
+            previousTrailDots.Add(newDot);
+
+            // Record this spot so we know when to drop the next one
+            lastDotPosition = transform.position;
+        }
+    }
+
+    public static void ClearPreviousTrail()
+    {
+        // Destroy every dot in the list
+        foreach (GameObject dot in previousTrailDots)
+        {
+            if (dot != null)
+            {
+                Destroy(dot);
+            }
+        }
+
+        // Empty the list
+        previousTrailDots.Clear();
+    }
+}
+
+===== Assets\Scripts\Bird\Dotted Trajectory.cs =====
+using UnityEngine;
+
+public class DottedTrajectory : MonoBehaviour
+{
+    [Header("Trajectory Settings")]
+    [SerializeField] private GameObject dotPrefab;
+    [SerializeField] private int maxTrajectoryDots = 30;
+    [SerializeField] private float dotSpacing = 0.05f;
+    [SerializeField] private int gapDots = 5; // NEW: How many dots to delete before the object!
+
+    private GameObject[] dotsList;
+
+    private void Start()
+    {
+        if (dotPrefab == null)
+        {
+            Debug.LogError("TRAJECTORY: You must assign the Dot Prefab in the Inspector!");
+            return;
+        }
+
+        dotsList = new GameObject[maxTrajectoryDots];
+        for (int i = 0; i < maxTrajectoryDots; i++)
+        {
+            dotsList[i] = Instantiate(dotPrefab);
+            dotsList[i].SetActive(false);
+        }
+    }
+
+    public void ShowTrajectory(Vector2 startPosition, Vector2 force, float mass, float gravityScale, float stretchRatio)
+    {
+        if (dotsList == null || dotsList.Length == 0) return;
+
+        int activeDotsCount = Mathf.Max(3, Mathf.RoundToInt(stretchRatio * maxTrajectoryDots));
+
+        Vector2 velocity = force / mass;
+        Vector2 gravity = Physics2D.gravity * gravityScale;
+
+        // Arrays to hold our math before we draw anything
+        Vector3[] calculatedPoints = new Vector3[activeDotsCount];
+        int hitIndex = activeDotsCount; // Default assumes we hit nothing
+        Vector2 previousPosition = startPosition;
+
+        // 1. Calculate the path and find exactly which dot hits the box
+        for (int i = 0; i < activeDotsCount; i++)
+        {
+            float time = i * dotSpacing;
+            Vector3 dotPosition = startPosition + (velocity * time) + (0.5f * gravity * time * time);
+            dotPosition.z = -2f;
+            calculatedPoints[i] = dotPosition;
+
+            if (i > 0)
+            {
+                Vector2 dir = (Vector2)dotPosition - previousPosition;
+                RaycastHit2D hit = Physics2D.Raycast(previousPosition, dir.normalized, dir.magnitude);
+
+                if (hit.collider != null && !hit.collider.isTrigger && hit.collider.gameObject.tag != "Player")
+                {
+                    hitIndex = i; // We found the exact dot that hit the crate!
+                    break;
+                }
+            }
+            previousPosition = dotPosition;
+        }
+
+        // 2. THE GAP FIX: Subtract our gapDots from the hit index!
+        int drawUpToIndex = hitIndex;
+        if (hitIndex < activeDotsCount) // If we actually hit a wall...
+        {
+            drawUpToIndex = Mathf.Max(0, hitIndex - gapDots); // Stop drawing 5 dots early!
+        }
+
+        // 3. Draw the dots up to our new cut-off limit
+        for (int i = 0; i < maxTrajectoryDots; i++)
+        {
+            if (i < drawUpToIndex)
+            {
+                dotsList[i].transform.position = calculatedPoints[i];
+                dotsList[i].SetActive(true);
+            }
+            else
+            {
+                dotsList[i].SetActive(false);
+            }
+        }
+    }
+
+    public void HideTrajectory()
+    {
+        if (dotsList == null) return;
+
+        for (int i = 0; i < maxTrajectoryDots; i++)
+        {
+            dotsList[i].SetActive(false);
+        }
+    }
+}
+
+===== Assets\Scripts\Bird\Movement.cs =====
+using UnityEngine;
+using UnityEngine.InputSystem;
+using Unity.Cinemachine;
+using UnityEngine.EventSystems; // <--- ADDED for UI detection!
+
+[RequireComponent(typeof(Rigidbody2D))]
+[RequireComponent(typeof(Collider2D))]
+[RequireComponent(typeof(BirdAbilities))]
+public class Movement : MonoBehaviour
+{
+    [Header("Bird Data")]
+    public BirdData birdData;
+
+    [Header("Gameplay Settings")]
+    [SerializeField] private float maxDragDistance = 2f;
+    [SerializeField] private float power = 5f;
+    [SerializeField] private float birdRadius = 0.4f;
+    [SerializeField] private float grabRadius = 1.5f;
+
+    [Header("Reset Settings")]
+    [SerializeField] private float maxFlightDuration = 9f;
+    [SerializeField] private float resetDelayAfterCollision = 3f;
+
+    [Header("Camera Settings")]
+    [SerializeField] private Vector2 slingshotScreenPos = new Vector2(-0.33f, 0.3f);
+    [SerializeField] private Vector2 flyingScreenPos = new Vector2(0f, 0.2f);
+
+    private float currentFlightTime = 0f;
+    private float defaultGravity;
+    public float DefaultGravity => defaultGravity;
+
+    public bool isDragging = false;
+    public bool isFlying = false;
+    public bool isClone = false;
+
+    private bool hasHitObstacle = false;
+
+    private Transform leftProng;
+    private Transform rightProng;
+    private Transform slingShotCenter;
+
+    private LineRenderer leftLine;
+    private LineRenderer rightLine;
+    private Collider2D woodCollider;
+    private Collider2D birdCollider;
+
+    private Rigidbody2D rb;
+    private SpriteRenderer sr;
+    private Animator anim;
+    private DottedTrajectory trajectoryScript;
+    private BirdAbilities abilities;
+
+    private PhysicsMaterial2D slipperyMaterial;
+    private PhysicsMaterial2D normalMaterial;
+    private Vector3 dragTargetPosition;
+    private CinemachineCamera cineCam;
+    private CinemachinePositionComposer camComposer;
+
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody2D>();
+        sr = GetComponent<SpriteRenderer>();
+        anim = GetComponent<Animator>();
+        birdCollider = GetComponent<Collider2D>();
+        trajectoryScript = GetComponent<DottedTrajectory>();
+        abilities = GetComponent<BirdAbilities>();
+
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        defaultGravity = rb.gravityScale;
+        rb.bodyType = RigidbodyType2D.Kinematic;
+
+        slipperyMaterial = new PhysicsMaterial2D("SlipperyCode") { friction = 0f, bounciness = 0f };
+        normalMaterial = new PhysicsMaterial2D("NormalCode") { friction = 0.8f, bounciness = 0.0f };
+        birdCollider.sharedMaterial = normalMaterial;
+
+        GameObject centerObj = GameObject.Find("Center");
+        if (centerObj != null) slingShotCenter = centerObj.transform;
+
+        GameObject leftProngObj = GameObject.Find("Left Prong");
+        if (leftProngObj != null) leftProng = leftProngObj.transform;
+
+        GameObject rightProngObj = GameObject.Find("Right Prong");
+        if (rightProngObj != null) rightProng = rightProngObj.transform;
+
+        GameObject leftLineObj = GameObject.Find("Left Line");
+        if (leftLineObj != null) leftLine = leftLineObj.GetComponent<LineRenderer>();
+
+        GameObject rightLineObj = GameObject.Find("Right Line");
+        if (rightLineObj != null) rightLine = rightLineObj.GetComponent<LineRenderer>();
+
+        GameObject woodObj = GameObject.Find("SlingShot Anchor");
+        if (woodObj != null) woodCollider = woodObj.GetComponent<Collider2D>();
+
+        GameObject camObj = GameObject.Find("CinemachineCamera");
+        if (camObj != null)
+        {
+            cineCam = camObj.GetComponent<CinemachineCamera>();
+            if (cineCam != null) camComposer = cineCam.GetComponent<CinemachinePositionComposer>();
+        }
+
+        if (leftLine != null) leftLine.enabled = false;
+        if (rightLine != null) rightLine.enabled = false;
+        if (woodCollider != null) woodCollider.enabled = false;
+    }
+
+    public void InitializeBird(BirdData data)
+    {
+        birdData = data;
+
+        if (abilities != null) abilities.Initialize(data);
+
+        if (birdData != null)
+        {
+            gameObject.name = birdData.birdName;
+            if (birdData.birdSprite != null) sr.sprite = birdData.birdSprite;
+            if (anim != null && birdData.animatorController != null)
+            {
+                anim.runtimeAnimatorController = birdData.animatorController;
+            }
+        }
+    }
+
+    private void Update()
+    {
+        HandleMouseAndVisuals();
+
+        if (isFlying)
+        {
+            if (!hasHitObstacle && abilities != null && !abilities.hasUsedAbility)
+            {
+                bool isClicking = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+                bool isTouching = Touchscreen.current != null && Touchscreen.current.primaryTouch.press.wasPressedThisFrame;
+                bool isSpace = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
+
+                if (isClicking || isTouching || isSpace)
+                {
+                    // --- PREVENT ABILITY IF CLICKING PAUSE BUTTON ---
+                    if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+
+                    // --- PREVENT ABILITY IF PAUSED ---
+                    if (Time.timeScale == 0f) return;
+
+                    abilities.TriggerAbility();
+                }
+            }
+
+            if (AudioManager.Instance != null)
+                AudioManager.Instance.UpdateFlightWind(rb.linearVelocity.magnitude);
+
+            if (!hasHitObstacle && rb.linearVelocity.sqrMagnitude > 0.1f)
+            {
+                float angle = Mathf.Atan2(rb.linearVelocity.y, rb.linearVelocity.x) * Mathf.Rad2Deg;
+                transform.rotation = Quaternion.Euler(0, 0, angle);
+                sr.flipY = (rb.linearVelocity.x < 0);
+            }
+
+            currentFlightTime += Time.deltaTime;
+            if (currentFlightTime >= maxFlightDuration) resetBird();
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        if (isDragging) rb.MovePosition(dragTargetPosition);
+    }
+
+    private void LateUpdate()
+    {
+        HandleCamera();
+    }
+
+    private void HandleCamera()
+    {
+        if (cineCam == null || camComposer == null || slingShotCenter == null) return;
+
+        if (isFlying || hasHitObstacle)
+        {
+            cineCam.Follow = this.transform;
+            camComposer.Composition.ScreenPosition = Vector2.Lerp(camComposer.Composition.ScreenPosition, flyingScreenPos, Time.deltaTime * 4f);
+        }
+        else
+        {
+            cineCam.Follow = slingShotCenter;
+            camComposer.Composition.ScreenPosition = Vector2.Lerp(camComposer.Composition.ScreenPosition, slingshotScreenPos, Time.deltaTime * 4f);
+        }
+    }
+
+    private void HandleMouseAndVisuals()
+    {
+        if (Pointer.current == null || Camera.main == null) return;
+
+        Vector2 pointerScreenPosition = Pointer.current.position.ReadValue();
+        float zDepth = Mathf.Abs(Camera.main.transform.position.z);
+        Vector3 pointerWorldPosition = Camera.main.ScreenToWorldPoint(new Vector3(pointerScreenPosition.x, pointerScreenPosition.y, zDepth));
+        pointerWorldPosition.z = 0f;
+
+        // ==========================================
+        // POINTER DOWN (Start Dragging)
+        // ==========================================
+        if (Pointer.current.press.wasPressedThisFrame)
+        {
+            if (Time.timeScale == 0f) return;
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            if (GameManager.Instance != null && GameManager.Instance.isGameOver) return;
+
+            float distanceToBird = Vector2.Distance(pointerWorldPosition, transform.position);
+
+            if (distanceToBird <= grabRadius)
+            {
+                if (AudioManager.Instance != null) AudioManager.Instance.PlayStretch();
+
+                isDragging = true;
+                hasHitObstacle = false;
+
+                // --- THE WIGGLE FIX: Set to KINEMATIC while dragging! ---
+                rb.bodyType = RigidbodyType2D.Kinematic;
+                rb.linearVelocity = Vector2.zero;
+                rb.angularVelocity = 0f;
+
+                birdCollider.sharedMaterial = slipperyMaterial;
+
+                if (woodCollider != null)
+                {
+                    woodCollider.enabled = true;
+                    woodCollider.sharedMaterial = slipperyMaterial;
+                }
+
+                dragTargetPosition = transform.position;
+            }
+        }
+
+        // ==========================================
+        // POINTER UP (Release Bird)
+        // ==========================================
+        if (Pointer.current.press.wasReleasedThisFrame)
+        {
+            if (isDragging)
+            {
+                isDragging = false;
+                if (leftLine != null) leftLine.enabled = false;
+                if (rightLine != null) rightLine.enabled = false;
+                if (woodCollider != null) woodCollider.enabled = false;
+
+                // --- THE LAUNCH: Set back to DYNAMIC instantly! ---
+                rb.bodyType = RigidbodyType2D.Dynamic;
+                birdCollider.sharedMaterial = normalMaterial;
+                rb.linearVelocity = Vector2.zero;
+
+                Vector2 shootDirection = slingShotCenter.position - transform.position;
+                Vector2 appliedForce = shootDirection * power;
+
+                rb.gravityScale = defaultGravity;
+                rb.AddForce(appliedForce, ForceMode2D.Impulse);
+
+                isFlying = true;
+                currentFlightTime = 0f;
+
+                if (GameManager.Instance != null) GameManager.Instance.hasBirdLaunched = true;
+                if (trajectoryScript != null) trajectoryScript.HideTrajectory();
+
+                BirdManager manager = Object.FindAnyObjectByType<BirdManager>();
+                if (manager != null) manager.RecordBirdLaunch();
+
+                if (AudioManager.Instance != null)
+                {
+                    AudioManager.Instance.StopStretch();
+                    AudioManager.Instance.PlayBirdSound(AudioManager.Instance.snap);
+                    AudioManager.Instance.PlayBirdSound(AudioManager.Instance.birdYell);
+                }
+            }
+        }
+
+        if (isDragging)
+        {
+            Vector3 pullDirection = (pointerWorldPosition - slingShotCenter.position);
+            if (pullDirection.magnitude > maxDragDistance) pullDirection = pullDirection.normalized * maxDragDistance;
+
+            dragTargetPosition = slingShotCenter.position + pullDirection;
+            Vector2 lookDirection = slingShotCenter.position - transform.position;
+            float angle = Mathf.Atan2(lookDirection.y, lookDirection.x) * Mathf.Rad2Deg;
+            transform.rotation = Quaternion.Euler(0, 0, angle);
+            sr.flipY = (lookDirection.x < 0);
+
+            DrawRubberBands();
+
+            if (trajectoryScript != null)
+            {
+                Vector2 shootDirection = (Vector2)slingShotCenter.position - (Vector2)transform.position;
+                Vector2 shootForce = shootDirection * power;
+                Vector2 facePosition = (Vector2)transform.position + (shootDirection.normalized * birdRadius);
+                trajectoryScript.ShowTrajectory(facePosition, shootForce, rb.mass, defaultGravity, GetStretchRatio());
+            }
+        }
+    }
+
+    public float GetStretchRatio()
+    {
+        if (!isDragging || slingShotCenter == null || Pointer.current == null || Camera.main == null) return 0f;
+        Vector2 pointerScreenPosition = Pointer.current.position.ReadValue();
+        float zDepth = Mathf.Abs(Camera.main.transform.position.z);
+        Vector3 pointerWorldPosition = Camera.main.ScreenToWorldPoint(new Vector3(pointerScreenPosition.x, pointerScreenPosition.y, zDepth));
+        pointerWorldPosition.z = 0f;
+
+        Vector3 pullDirection = pointerWorldPosition - slingShotCenter.position;
+        return Mathf.Clamp01(pullDirection.magnitude / maxDragDistance);
+    }
+
+    private void DrawRubberBands()
+    {
+        if (leftLine != null && rightLine != null && leftProng != null && rightProng != null)
+        {
+            leftLine.enabled = true; rightLine.enabled = true;
+            Vector3 dirFromCenter = (transform.position - slingShotCenter.position).normalized;
+            Vector3 bandAttachPoint = transform.position + (dirFromCenter * birdRadius);
+
+            leftLine.SetPosition(0, leftProng.position); leftLine.SetPosition(1, bandAttachPoint);
+            rightLine.SetPosition(0, rightProng.position); rightLine.SetPosition(1, bandAttachPoint);
+        }
+    }
+
+    private void resetBird()
+    {
+        CancelInvoke(nameof(resetBird));
+
+        if (isClone)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        isFlying = false;
+        hasHitObstacle = false;
+
+        if (trajectoryScript != null) trajectoryScript.HideTrajectory();
+        if (AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+
+        BirdManager manager = Object.FindAnyObjectByType<BirdManager>();
+        if (manager != null) manager.BirdFinishedTurn();
+        else Destroy(gameObject);
+    }
+
+    private void OnCollisionEnter2D(Collision2D collision)
+    {
+        rb.gravityScale = defaultGravity;
+
+        if (isFlying)
+        {
+            hasHitObstacle = true;
+            isFlying = false;
+
+            if (AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+            Invoke(nameof(resetBird), resetDelayAfterCollision);
+        }
+    }
+
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (collision.gameObject.CompareTag("Boundary Limits"))
+        {
+            if (AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+            resetBird();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (isFlying && AudioManager.Instance != null) AudioManager.Instance.UpdateFlightWind(0f);
+    }
+}

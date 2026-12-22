@@ -10,7 +10,8 @@ public class BirdAbilities : MonoBehaviour
     private Movement movementScript;
 
     public bool hasUsedAbility = false;
-    private bool isHeavyFalling = false; 
+    private bool isHeavyFalling = false;
+
     private void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -63,7 +64,6 @@ public class BirdAbilities : MonoBehaviour
             shockwave.transform.position = fixedPos;
         }
 
-
         Collider2D[] objectsInRange = Physics2D.OverlapCircleAll(transform.position, birdData.abilityRadius);
         Vector2 birdMovementDir = rb.linearVelocity.normalized;
         int blocksHit = 0;
@@ -74,7 +74,6 @@ public class BirdAbilities : MonoBehaviour
 
             Rigidbody2D objRb = obj.GetComponent<Rigidbody2D>();
 
-            // --- THE FIX: We removed the check for Dynamic bodies because sleeping bodies might fail it! ---
             if (objRb != null)
             {
                 // Force the block to wake up before we try to push it!
@@ -126,7 +125,7 @@ public class BirdAbilities : MonoBehaviour
             Rigidbody2D tntRb = tnt.GetComponent<Rigidbody2D>();
             if (tntRb != null) tntRb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.8f, 0f);
 
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 8f);
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, birdData.abilityPower);
 
             if (CameraShake.Instance != null)
             {
@@ -138,19 +137,53 @@ public class BirdAbilities : MonoBehaviour
     private void TriggerSplit()
     {
         rb.linearVelocity *= 1.3f;
-        SpawnSplitClone(1);
-        SpawnSplitClone(-1);
-        SpawnSplitClone(2);
-        SpawnSplitClone(-2);
+
+        Collider2D[] cloneCols = new Collider2D[4];
+        cloneCols[0] = SpawnSplitClone(1);
+        cloneCols[1] = SpawnSplitClone(-1);
+        cloneCols[2] = SpawnSplitClone(2);
+        cloneCols[3] = SpawnSplitClone(-2);
+
+        // Prevent clones from colliding with each other mid-air
+        for (int i = 0; i < cloneCols.Length; i++)
+        {
+            for (int j = i + 1; j < cloneCols.Length; j++)
+            {
+                if (cloneCols[i] != null && cloneCols[j] != null)
+                {
+                    Physics2D.IgnoreCollision(cloneCols[i], cloneCols[j]);
+                }
+            }
+        }
 
         if (AudioManager.Instance != null)
             AudioManager.Instance.PlayBirdSound(AudioManager.Instance.birdYell);
     }
 
-    private void SpawnSplitClone(int directionMultiplier)
+    private Collider2D SpawnSplitClone(int directionMultiplier)
     {
         Vector3 offset = new Vector3(0, directionMultiplier * 0.8f, 0);
-        GameObject clone = Instantiate(this.gameObject, transform.position + offset, transform.rotation);
+
+        GameObject clone;
+        Movement.isSpawningClone = true;
+        try
+        {
+            clone = Instantiate(this.gameObject, transform.position + offset, transform.rotation);
+        }
+        finally
+        {
+            Movement.isSpawningClone = false;
+        }
+
+        // Disable scripts clones don't need (fixes lag spike & extra Update loops)
+        DottedTrajectory cloneTrajectory = clone.GetComponent<DottedTrajectory>();
+        if (cloneTrajectory != null) cloneTrajectory.enabled = false;
+
+        Zoom cloneZoom = clone.GetComponent<Zoom>();
+        if (cloneZoom != null) cloneZoom.enabled = false;
+
+        BirdTrail cloneTrail = clone.GetComponent<BirdTrail>();
+        if (cloneTrail != null) cloneTrail.enabled = false;
 
         // Setup Movement for clone
         Movement cloneScript = clone.GetComponent<Movement>();
@@ -164,19 +197,20 @@ public class BirdAbilities : MonoBehaviour
 
         Rigidbody2D cloneRb = clone.GetComponent<Rigidbody2D>();
         cloneRb.bodyType = RigidbodyType2D.Dynamic;
-
-        // Grab the default gravity safely from the movement script
         cloneRb.gravityScale = movementScript.DefaultGravity;
 
-        Vector2 newVelocity = rb.linearVelocity;
-        newVelocity.y += directionMultiplier * 6f;
+        // Fan out by ±8° and ±16° so clones arc naturally instead of falling in a stiff vertical line
+        Vector2 newVelocity = Quaternion.Euler(0, 0, directionMultiplier * 8f) * rb.linearVelocity;
         cloneRb.linearVelocity = newVelocity;
+        cloneRb.WakeUp();
 
         Collider2D cloneCol = clone.GetComponent<Collider2D>();
         if (birdCollider != null && cloneCol != null)
         {
             Physics2D.IgnoreCollision(birdCollider, cloneCol);
         }
+
+        return cloneCol;
     }
 
     private void TriggerHeavyFall()

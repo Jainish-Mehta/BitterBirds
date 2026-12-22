@@ -32,15 +32,16 @@ public class Enemy : MonoBehaviour
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
+        if (GameManager.Instance != null && !GameManager.Instance.hasBirdLaunched) return;
         if (GameManager.Instance != null && GameManager.Instance.isWinScreenVisible) return;
 
         float impactSpeed = collision.relativeVelocity.magnitude;
 
         if (impactSpeed > 1.0f)
         {
-            if (AudioManager.Instance != null && enemyData != null && enemyData.gruntSound != null)
+            if (AudioManager.Instance != null && enemyData != null && enemyData.damagedSound != null)
             {
-                // Play specific pig grunt from EnemyData at 40% volume
+                // Play specific pig damaged sound from EnemyData at 40% volume
                 AudioManager.Instance.PlaySound(enemyData.damagedSound, 0.4f);
             }
         }
@@ -76,7 +77,8 @@ public class Enemy : MonoBehaviour
 
         if (poof != null)
         {
-            Instantiate(poof, transform.position, Quaternion.identity);
+            GameObject effect = Instantiate(poof, transform.position, Quaternion.identity);
+            Destroy(effect, 2f);
         }
 
         if (AudioManager.Instance != null && enemyData != null && enemyData.popSound != null)

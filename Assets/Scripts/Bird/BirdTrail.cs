@@ -18,13 +18,14 @@ public class BirdTrail : MonoBehaviour
     private bool wasFlying = false;
     private bool hasPassedCenter = false;
 
-    // STATIC: This list is shared across ALL birds! 
+    // STATIC: This list is shared across ALL birds!
     // It remembers the dots from the previous bird so we can clean them up.
     private static List<GameObject> previousTrailDots = new List<GameObject>();
 
     private void Awake()
     {
         movementScript = GetComponent<Movement>();
+        if (Movement.isSpawningClone) return;
 
         GameObject centerObj = GameObject.Find("Center");
         if (centerObj != null)
@@ -35,6 +36,8 @@ public class BirdTrail : MonoBehaviour
 
     private void Update()
     {
+        if (movementScript.isClone) return;
+
         // 1. Detect the EXACT frame the bird launches
         if (movementScript.isFlying && !wasFlying)
         {
