@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83f201b969dc37949b7f981c7c9ad6f2, type: 3}
+  m_Name: Boss Monster
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyData
+  enemyName: Boss Monster
+  description: A Mid-level enemy that rules over small Village.
+  maxHealth: 130
+  pointValue: 15000
+  defaultSprite: {fileID: 8738955547610814210, guid: 8e590ee1fe0fa0a49955b05eccdfa5ee, type: 3}
+  scoreTextColor: {r: 0.645283, g: 0.071833335, b: 0.3134553, a: 1}
+  gruntSound: {fileID: 8300000, guid: d18c9d502b8c60e4aabc9616d5cd62a5, type: 3}
+  popSound: {fileID: 8300000, guid: 66670833ce540e443aff95aebb792958, type: 3}
+  damagedSound: {fileID: 8300000, guid: d17493e178728054e877720d1c9c5768, type: 3}

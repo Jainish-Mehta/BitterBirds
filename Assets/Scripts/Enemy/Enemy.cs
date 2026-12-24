@@ -13,6 +13,9 @@ public class Enemy : MonoBehaviour
     private bool isDead = false;
 
     private float currentHealth;
+    private Animator anim;
+    private bool hasRoarParam, hasHurtParam, hasDamagedParam;
+    private float nextRoarTime;
 
     private void Start()
     {
@@ -27,6 +30,30 @@ public class Enemy : MonoBehaviour
         else
         {
             Debug.LogError("Enemy is missing its EnemyData!");
+        }
+
+        anim = GetComponent<Animator>();
+        if (anim != null)
+        {
+            foreach (var p in anim.parameters)
+            {
+                if (p.name == "Roar") hasRoarParam = true;
+                if (p.name == "Hurt") hasHurtParam = true;
+                if (p.name == "IsDamaged") hasDamagedParam = true;
+            }
+            nextRoarTime = Time.time + Random.Range(3f, 6f);
+        }
+    }
+
+    private void Update()
+    {
+        if (isDead || anim == null || !hasRoarParam) return;
+        if (GameManager.Instance != null && GameManager.Instance.isGameOver) return;
+
+        if (Time.time >= nextRoarTime)
+        {
+            anim.SetTrigger("Roar");
+            nextRoarTime = Time.time + Random.Range(4f, 8f);
         }
     }
 
@@ -63,6 +90,15 @@ public class Enemy : MonoBehaviour
     private void TakeDamage(float damage)
     {
         currentHealth -= damage;
+
+        if (currentHealth > 0 && anim != null)
+        {
+            if (hasDamagedParam && enemyData != null && currentHealth <= enemyData.maxHealth * 0.5f)
+                anim.SetBool("IsDamaged", true);
+
+            if (hasHurtParam)
+                anim.SetTrigger("Hurt");
+        }
 
         if (currentHealth <= 0)
         {

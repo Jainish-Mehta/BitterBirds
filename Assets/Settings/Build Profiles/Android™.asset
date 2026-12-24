@@ -59,12 +59,6 @@ MonoBehaviour:
     m_path: Assets/Scenes/Level11.unity
     m_guid: 11ea0cd70468da14ba899ff63eb1a69d
   - m_enabled: 1
-    m_path: Assets/Scenes/CommingSoon.unity
-    m_guid: db2b1b7af2c40a64c8e80b232099901a
-  - m_enabled: 1
-    m_path: Assets/Scenes/SelectLevelMap.unity
-    m_guid: 7fe9ec2fa07a11c4d88971be5ab645f6
-  - m_enabled: 1
     m_path: Assets/Scenes/Level12.unity
     m_guid: 88c974b5078db754a8130a33abd8bee7
   - m_enabled: 1
@@ -74,14 +68,29 @@ MonoBehaviour:
     m_path: Assets/Scenes/Level14.unity
     m_guid: aa34fd473d3f61244b393ef65fb04c60
   - m_enabled: 1
-    m_path: Assets/Scenes/Level17.unity
-    m_guid: 891df4a72311cc244b576fcfb02a4285
+    m_path: Assets/Scenes/Level15.unity
+    m_guid: babf1e345bba7f14cbddb17f89d25797
   - m_enabled: 1
     m_path: Assets/Scenes/Level16.unity
     m_guid: 4fd2537fe0128c243b5238d1d1f25533
   - m_enabled: 1
-    m_path: Assets/Scenes/Level15.unity
-    m_guid: babf1e345bba7f14cbddb17f89d25797
+    m_path: Assets/Scenes/Level17.unity
+    m_guid: 891df4a72311cc244b576fcfb02a4285
+  - m_enabled: 1
+    m_path: Assets/Scenes/Level18.unity
+    m_guid: 26ac044a9778a01429a5200a42b88d1d
+  - m_enabled: 1
+    m_path: Assets/Scenes/Level19.unity
+    m_guid: 932813a9f19bb0b449af1b217983abe8
+  - m_enabled: 1
+    m_path: Assets/Scenes/Level20.unity
+    m_guid: cb7d929d5a7c106438945a9f076b556f
+  - m_enabled: 1
+    m_path: Assets/Scenes/CommingSoon.unity
+    m_guid: db2b1b7af2c40a64c8e80b232099901a
+  - m_enabled: 1
+    m_path: Assets/Scenes/SelectLevelMap.unity
+    m_guid: 7fe9ec2fa07a11c4d88971be5ab645f6
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:
@@ -390,7 +399,7 @@ MonoBehaviour:
     - line: '|   - m_BuildTarget: '
     - line: '|     m_Icons:'
     - line: '|     - serializedVersion: 2'
-    - line: '|       m_Icon: {fileID: 2800000, guid: 72371c12e8ec4b04fb3b7fda14215de7,
+    - line: '|       m_Icon: {fileID: 2800000, guid: bebf06d4a735d894f90b9199dea1ce59,
         type: 3}'
     - line: '|       m_Width: 128'
     - line: '|       m_Height: 128'
@@ -556,9 +565,9 @@ MonoBehaviour:
     - line: '|       m_Kind: 0'
     - line: '|       m_SubKind: '
     - line: '|     - m_Textures:'
-    - line: '|       - {fileID: 2800000, guid: b396b893468247e4e830f07e49784db7,
+    - line: '|       - {fileID: 2800000, guid: bebf06d4a735d894f90b9199dea1ce59,
         type: 3}'
-    - line: '|       - {fileID: 2800000, guid: 72371c12e8ec4b04fb3b7fda14215de7,
+    - line: '|       - {fileID: 2800000, guid: bebf06d4a735d894f90b9199dea1ce59,
         type: 3}'
     - line: '|       m_Width: 432'
     - line: '|       m_Height: 432'
@@ -1031,7 +1040,7 @@ MonoBehaviour:
         m_BuildSubtarget: 0
         m_BuildSystem: 1
         m_ExportAsGoogleAndroidProject: 0
-        m_DebugSymbolLevel: 1
+        m_DebugSymbolLevel: 4
         m_DebugSymbolFormat: 5
         m_CurrentDeploymentTargetId: __builtin__target_default
         m_BuildType: 2

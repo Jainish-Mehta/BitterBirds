@@ -52,7 +52,7 @@ MonoBehaviour:
   birdSpeaker: {fileID: 8138011702624501930}
   musicSpeaker: {fileID: 3525266031051818582}
   flightSpeaker: {fileID: 9163898445893257418}
-  themeSong: {fileID: 8300000, guid: 00bee4fc732053e4ebb7dd23c26838af, type: 3}
+  themeSong: {fileID: 8300000, guid: cdf413fbdc398244d804c1ef7bfb7d18, type: 3}
   birdReady: {fileID: 8300000, guid: 6e8e620bb49c4ca47a1f0942da5b472b, type: 3}
   stretch: {fileID: 8300000, guid: 165b46f712c501e4ba9087df976bf43c, type: 3}
   snap: {fileID: 8300000, guid: 5c07f1be746229a41bad3a80fcc3c1b7, type: 3}

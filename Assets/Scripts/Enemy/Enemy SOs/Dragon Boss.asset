@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 83f201b969dc37949b7f981c7c9ad6f2, type: 3}
+  m_Name: Dragon Boss
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyData
+  enemyName: Dragon
+  description: A Boss-level enemy that is hard to beat.
+  maxHealth: 180
+  pointValue: 25000
+  defaultSprite: {fileID: -1837837335837751186, guid: fbade7173b5c7864c80d6f924c4e469f, type: 3}
+  scoreTextColor: {r: 0.8867924, g: 0.8630174, b: 0.11210393, a: 1}
+  gruntSound: {fileID: 8300000, guid: d18c9d502b8c60e4aabc9616d5cd62a5, type: 3}
+  popSound: {fileID: 8300000, guid: 66670833ce540e443aff95aebb792958, type: 3}
+  damagedSound: {fileID: 8300000, guid: d17493e178728054e877720d1c9c5768, type: 3}

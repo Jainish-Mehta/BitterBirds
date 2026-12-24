@@ -1,5 +1,16 @@
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using System.Collections;
+using System.Collections.Generic;
+
+[System.Serializable]
+public class SceneMusicTrack
+{
+    public string label = "Jungle / Boss / Ice";
+    public AudioClip musicClip;
+    [Tooltip("Exact scene names that should play this music (e.g. Level16, Level17)")]
+    public string[] sceneNames;
+}
 
 public class AudioManager : MonoBehaviour
 {
@@ -11,8 +22,13 @@ public class AudioManager : MonoBehaviour
     public AudioSource musicSpeaker;
     public AudioSource flightSpeaker;
 
-    [Header("Music")]
+    [Header("Default Music (Main Menu & Unlisted Levels)")]
     public AudioClip themeSong;
+    [Range(0f, 1f)] public float musicVolume = 0.5f;
+    public float fadeDuration = 0.4f;
+
+    [Header("Per-Scene Music Tracks")]
+    public List<SceneMusicTrack> sceneMusicTracks = new List<SceneMusicTrack>();
 
     [Header("Bird Sounds")]
     public AudioClip birdReady;
@@ -25,14 +41,27 @@ public class AudioManager : MonoBehaviour
     public AudioClip levelWon;
     public AudioClip levelLost;
 
+    // Runtime audio settings (loaded from SaveSystem)
+    public float BGMVolume { get; private set; } = 1f;
+    public float SFXVolume { get; private set; } = 1f;
+    public bool IsBGMMuted { get; private set; } = false;
+    public bool IsSFXMuted { get; private set; } = false;
+
+    // 50ms debounce dictionary to prevent speaker blowout
     private Dictionary<AudioClip, float> soundCooldownMemory = new Dictionary<AudioClip, float>();
     private float soundCooldownTime = 0.05f;
+    private Coroutine musicFadeRoutine;
+    private bool isMuted = false;
+    private float currentWindNormalized = 0f;
+
     private void Awake()
     {
         if (Instance == null)
         {
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            LoadAudioSettings();
+            SceneManager.sceneLoaded += OnSceneLoaded;
         }
         else
         {
@@ -42,52 +71,246 @@ public class AudioManager : MonoBehaviour
 
     private void Start()
     {
-        // Start the background music!
-        if (themeSong != null && musicSpeaker != null)
+        // Play the matching track for whichever scene you hit Play in!
+        PlayMusicForScene(SceneManager.GetActiveScene().name);
+    }
+
+    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        PlayMusicForScene(scene.name);
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
         {
-            musicSpeaker.clip = themeSong;
-            musicSpeaker.loop = true;
-            musicSpeaker.volume = 0.5f;
-            musicSpeaker.Play();
+            SceneManager.sceneLoaded -= OnSceneLoaded;
         }
     }
 
     // =====================================
-    // METHODS TO PLAY SPECIFIC SOUNDS
+    // VOLUME & MUTE SETTINGS (BGM / SFX)
+    // =====================================
+
+    private void LoadAudioSettings()
+    {
+        BGMVolume = SaveSystem.GetBGMVolume();
+        SFXVolume = SaveSystem.GetSFXVolume();
+        IsBGMMuted = SaveSystem.GetBGMMuted();
+        IsSFXMuted = SaveSystem.GetSFXMuted();
+        ApplyAudioSettings();
+    }
+
+    public float GetEffectiveBGMVolume() => IsBGMMuted ? 0f : BGMVolume * musicVolume;
+    public float GetEffectiveSFXVolume() => IsSFXMuted ? 0f : SFXVolume;
+
+    public void SetBGMVolume(float volume)
+    {
+        BGMVolume = Mathf.Clamp01(volume);
+        if (BGMVolume > 0.001f && IsBGMMuted)
+        {
+            IsBGMMuted = false;
+            SaveSystem.SaveBGMMuted(false);
+        }
+        SaveSystem.SaveBGMVolume(BGMVolume);
+        ApplyAudioSettings();
+    }
+
+    public void SetSFXVolume(float volume)
+    {
+        SFXVolume = Mathf.Clamp01(volume);
+        if (SFXVolume > 0.001f && IsSFXMuted)
+        {
+            IsSFXMuted = false;
+            SaveSystem.SaveSFXMuted(false);
+        }
+        SaveSystem.SaveSFXVolume(SFXVolume);
+        ApplyAudioSettings();
+    }
+
+    public void ToggleBGM()
+    {
+        bool currentlyOff = IsBGMMuted || BGMVolume <= 0.001f;
+        if (currentlyOff)
+        {
+            IsBGMMuted = false;
+            if (BGMVolume <= 0.001f)
+            {
+                BGMVolume = 1f;
+                SaveSystem.SaveBGMVolume(BGMVolume);
+            }
+        }
+        else
+        {
+            IsBGMMuted = true;
+        }
+
+        SaveSystem.SaveBGMMuted(IsBGMMuted);
+        ApplyAudioSettings();
+    }
+
+    public void ToggleSFX()
+    {
+        bool currentlyOff = IsSFXMuted || SFXVolume <= 0.001f;
+        if (currentlyOff)
+        {
+            IsSFXMuted = false;
+            if (SFXVolume <= 0.001f)
+            {
+                SFXVolume = 1f;
+                SaveSystem.SaveSFXVolume(SFXVolume);
+            }
+        }
+        else
+        {
+            IsSFXMuted = true;
+        }
+
+        SaveSystem.SaveSFXMuted(IsSFXMuted);
+        ApplyAudioSettings();
+    }
+
+    public void ApplyAudioSettings()
+    {
+        if (musicSpeaker != null)
+        {
+            musicSpeaker.mute = IsBGMMuted;
+            // Don't interrupt an active crossfade; FadeToNewMusic reads GetEffectiveBGMVolume() live
+            if (musicFadeRoutine == null)
+            {
+                musicSpeaker.volume = GetEffectiveBGMVolume();
+            }
+        }
+
+        float effectiveSfx = GetEffectiveSFXVolume();
+
+        if (soundEffectsSpeaker != null)
+        {
+            soundEffectsSpeaker.mute = IsSFXMuted;
+            soundEffectsSpeaker.volume = effectiveSfx;
+        }
+
+        if (birdSpeaker != null)
+        {
+            birdSpeaker.mute = IsSFXMuted;
+            birdSpeaker.volume = effectiveSfx;
+        }
+
+        if (flightSpeaker != null)
+        {
+            flightSpeaker.mute = IsSFXMuted;
+            flightSpeaker.volume = IsSFXMuted ? 0f : currentWindNormalized * effectiveSfx;
+        }
+    }
+
+    public void ToggleMute()
+    {
+        isMuted = !isMuted;
+        AudioListener.volume = isMuted ? 0f : 1f;
+    }
+
+    // =====================================
+    // DYNAMIC SCENE MUSIC SWITCHER
+    // =====================================
+
+    public void PlayMusicForScene(string sceneName)
+    {
+        AudioClip targetClip = themeSong;
+
+        // Check if this scene has a dedicated track in the list
+        foreach (SceneMusicTrack track in sceneMusicTracks)
+        {
+            if (track.musicClip == null || track.sceneNames == null) continue;
+            foreach (string s in track.sceneNames)
+            {
+                if (!string.IsNullOrWhiteSpace(s) &&
+                    string.Equals(s.Trim(), sceneName, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    targetClip = track.musicClip;
+                    break;
+                }
+            }
+            if (targetClip != themeSong) break;
+        }
+
+        PlayMusic(targetClip);
+    }
+
+    public void PlayMusic(AudioClip newClip)
+    {
+        if (musicSpeaker == null || newClip == null) return;
+
+        // If this exact song is ALREADY playing, don't restart it!
+        if (musicSpeaker.clip == newClip && musicSpeaker.isPlaying) return;
+
+        if (musicFadeRoutine != null) StopCoroutine(musicFadeRoutine);
+        musicFadeRoutine = StartCoroutine(FadeToNewMusic(newClip));
+    }
+
+    private IEnumerator FadeToNewMusic(AudioClip newClip)
+    {
+        float halfFade = Mathf.Max(0.05f, fadeDuration * 0.5f);
+
+        // 1. Fade out old music if playing
+        if (musicSpeaker.isPlaying && musicSpeaker.volume > 0.01f)
+        {
+            float startVol = musicSpeaker.volume;
+            for (float t = 0; t < halfFade; t += Time.unscaledDeltaTime)
+            {
+                musicSpeaker.volume = Mathf.Lerp(startVol, 0f, t / halfFade);
+                yield return null;
+            }
+        }
+
+        // 2. Swap clip & start looping
+        musicSpeaker.clip = newClip;
+        musicSpeaker.loop = true;
+        musicSpeaker.volume = 0f;
+        musicSpeaker.mute = IsBGMMuted;
+        musicSpeaker.Play();
+
+        // 3. Fade in new music (reads live BGM setting in case player adjusts slider mid-fade)
+        for (float t = 0; t < halfFade; t += Time.unscaledDeltaTime)
+        {
+            musicSpeaker.volume = Mathf.Lerp(0f, GetEffectiveBGMVolume(), t / halfFade);
+            yield return null;
+        }
+
+        musicSpeaker.volume = GetEffectiveBGMVolume();
+        musicFadeRoutine = null;
+    }
+
+    // =====================================
+    // SOUND EFFECTS (SFX, BIRD, WIND)
     // =====================================
 
     public void PlaySound(AudioClip clip, float volume = 1f)
     {
-        if (clip == null || soundEffectsSpeaker == null) return;
+        if (clip == null || soundEffectsSpeaker == null || IsSFXMuted) return;
 
-        // --- FIX 1: THE COOLDOWN SYSTEM ---
-        // Check if we have played this exact sound recently
         if (soundCooldownMemory.TryGetValue(clip, out float lastTimePlayed))
         {
-            // If it hasn't been 50 milliseconds yet, IGNORE THIS SOUND to prevent audio clipping!
-            if (Time.time - lastTimePlayed < soundCooldownTime)
-            {
-                return;
-            }
+            if (Time.time - lastTimePlayed < soundCooldownTime) return;
         }
 
-        // Record the exact time we played this sound
         soundCooldownMemory[clip] = Time.time;
 
-        // --- FIX 2: PITCH RANDOMIZATION ---
-        // Slightly change the pitch so multiple blocks breaking sounds organic, not robotic
-        soundEffectsSpeaker.pitch = Random.Range(0.85f, 1.15f);
+        // Keep Win/Lose jingles in-tune; randomize pitch on blocks & impacts!
+        if (clip == levelWon || clip == levelLost)
+            soundEffectsSpeaker.pitch = 1f;
+        else
+            soundEffectsSpeaker.pitch = Random.Range(0.85f, 1.15f);
 
-        // Play the sound!
+        soundEffectsSpeaker.volume = GetEffectiveSFXVolume();
         soundEffectsSpeaker.PlayOneShot(clip, volume);
     }
 
     public void PlayBirdSound(AudioClip clip)
     {
-        if (clip != null && birdSpeaker != null)
+        if (clip != null && birdSpeaker != null && !IsSFXMuted)
         {
-            // Reset pitch to normal for bird sounds so they don't sound weird
             birdSpeaker.pitch = 1f;
+            birdSpeaker.volume = GetEffectiveSFXVolume();
             birdSpeaker.PlayOneShot(clip);
         }
     }
@@ -97,6 +320,8 @@ public class AudioManager : MonoBehaviour
         if (stretch != null && birdSpeaker != null && !birdSpeaker.isPlaying)
         {
             birdSpeaker.clip = stretch;
+            birdSpeaker.pitch = 1f;
+            birdSpeaker.volume = GetEffectiveSFXVolume();
             birdSpeaker.Play();
         }
     }
@@ -121,13 +346,12 @@ public class AudioManager : MonoBehaviour
                 flightSpeaker.loop = true;
                 flightSpeaker.Play();
             }
-
-            // The faster the bird goes, the louder the wind gets! (Max volume at speed 20)
-            flightSpeaker.volume = Mathf.Clamp01(birdSpeed / 30f);
+            currentWindNormalized = Mathf.Clamp01(birdSpeed / 30f);
+            flightSpeaker.volume = currentWindNormalized * GetEffectiveSFXVolume();
         }
         else
         {
-            // If the bird slows down or stops, fade the wind out
+            currentWindNormalized = 0f;
             flightSpeaker.Stop();
         }
     }

@@ -131,6 +131,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: LevelSetup
       objectReference: {fileID: 0}
+    - target: {fileID: 1749943813785394099, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 6029255666553907821, guid: 438535035de17a549aeb6a0731cd49a3, type: 3}
       propertyPath: m_LocalPosition.x
       value: 79.73228
