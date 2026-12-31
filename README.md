@@ -122,7 +122,7 @@ docs/
 1. Clone the repository:
 
    ```bash
-   git clone https://github.com/mehtajainish81/BitterBirds.git
+   git clone https://github.com/Jainish-Mehta/BitterBirds.git
    ```
 2. Open the project folder in **Unity Hub** using Unity `6000.5.1f1`.
 3. Sync all scenes to your Build Profile via the Unity menu bar: **`BitterBirds > Auto-Add Scenes to Build Profile`**

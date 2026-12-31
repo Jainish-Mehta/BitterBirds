@@ -105,3 +105,24 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+# BitterBirds local audit bundles, backups, and responsive galleries
+AuditBundles/
+# Unity IL2CPP build artifacts & local builds
+Builds/
+Installer/*_BackUpThisFolder_ButDontShipItWithYourGame/
+Installer/*.symbols.zip
+
+# Release & Local Hygiene (Added by Prepare_Game_Releases.ps1)
+Installer/
+Backup/
+.plastic/
+UpgradeLog.htm
+UpgradeLog2.htm
+batch1_core.txt
+batch2_birds.txt
+batch3_world.txt
+batch4_editor.txt
+bird_prefab_check.txt
+ignore.conf
+intake_meta.txt
+project_files.txt
